@@ -7,11 +7,11 @@
     "dev": "npm --prefix web run dev",
     "build": "npm --prefix web run build",
     "lint": "npm run lint:contracts && npm --prefix web run lint",
-    "lint:contracts": "genvm-lint check contracts/MergeCourt.py",
+    "lint:contracts": ".venv/bin/genvm-lint check contracts/MergeCourt.py",
     "typecheck": "npm --prefix web run typecheck",
-    "test": "pytest tests/direct -q",
-    "test:contracts": "pytest tests/direct -v",
-    "test:integration": "gltest tests/integration -v -s --network studionet",
+    "test": ".venv/bin/pytest tests/direct -q",
+    "test:contracts": ".venv/bin/pytest tests/direct -v",
+    "test:integration": ".venv/bin/gltest tests/integration -v -s --network studionet",
     "deploy:studionet": "node deploy/deploy.mjs",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
@@ -20,4 +20,3 @@
     "genlayer-js": "^1.1.8"
   }
 }
-
