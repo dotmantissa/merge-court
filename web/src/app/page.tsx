@@ -1,103 +1,193 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import {
+  ArrowRight,
+  CheckCircle2,
+  CircleDashed,
+  Gavel,
+  ListFilter,
+  Search,
+} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+
+import {
+  CaseRow,
+  EmptyDocket,
+  LoadingRows,
+} from "@/components/court-ui";
+import { useCourtApi } from "@/lib/client-api";
+import type { CourtCase } from "@/lib/types";
+
+type Filter = "all" | "reviewing" | "ruled" | "appealed";
+
+const filters: Array<{ value: Filter; label: string }> = [
+  { value: "all", label: "All cases" },
+  { value: "reviewing", label: "In review" },
+  { value: "ruled", label: "Ruled" },
+  { value: "appealed", label: "Appealed" },
+];
+
+export default function DocketPage() {
+  const api = useCourtApi();
+  const [cases, setCases] = useState<CourtCase[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api<{ cases: CourtCase[] }>("/api/cases")
+      .then((result) => {
+        if (active) setCases(result.cases);
+      })
+      .catch((requestError) => {
+        if (active) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : "The docket could not be loaded",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api]);
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return cases.filter((courtCase) => {
+      const statusMatch =
+        filter === "all" ||
+        (filter === "reviewing" &&
+          ["submitting", "filing", "filed", "reviewing"].includes(
+            courtCase.status,
+          )) ||
+        courtCase.status === filter;
+      const textMatch =
+        !needle ||
+        courtCase.repo.toLowerCase().includes(needle) ||
+        courtCase.preview?.pull.title.toLowerCase().includes(needle) ||
+        courtCase.preview?.pull.author.toLowerCase().includes(needle);
+      return statusMatch && textMatch;
+    });
+  }, [cases, filter, query]);
+
+  const ruled = cases.filter((item) => item.status === "ruled").length;
+  const active = cases.filter((item) =>
+    ["submitting", "filing", "filed", "reviewing", "appealed"].includes(
+      item.status,
+    ),
+  ).length;
+  const full = cases.filter((item) => item.verdict === "FULL").length;
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+    <div className="page-wrap page-enter">
+      <section className="docket-heading">
+        <div>
+          <p className="eyebrow">Public record</p>
+          <h1>The docket</h1>
+          <p className="page-intro">
+            Code can be messy. The ruling should not be.
+          </p>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
+        <Link className="button button-primary" href="/file">
+          File a case
+          <ArrowRight size={18} />
+        </Link>
+      </section>
+
+      <section className="court-stats" aria-label="Court activity">
+        <div>
+          <span className="stat-icon">
+            <Gavel size={18} />
+          </span>
+          <p>Public cases</p>
+          <strong>{cases.length}</strong>
+        </div>
+        <div>
+          <span className="stat-icon">
+            <CircleDashed size={18} />
+          </span>
+          <p>Under review</p>
+          <strong>{active}</strong>
+        </div>
+        <div>
+          <span className="stat-icon">
+            <CheckCircle2 size={18} />
+          </span>
+          <p>Rulings issued</p>
+          <strong>{ruled}</strong>
+        </div>
+        <div className="stat-accent">
+          <p>Full payouts</p>
+          <strong>{full}</strong>
+          <small>Good code gets its due.</small>
+        </div>
+      </section>
+
+      <section className="docket-panel">
+        <div className="docket-toolbar">
+          <div className="filter-tabs" role="tablist" aria-label="Case status">
+            <ListFilter size={17} />
+            {filters.map((item) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === item.value}
+                className={filter === item.value ? "is-active" : ""}
+                key={item.value}
+                onClick={() => setFilter(item.value)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <label className="docket-search">
+            <Search size={17} />
+            <span className="sr-only">Search the docket</span>
+            <input
+              type="search"
+              placeholder="Repo, pull request, or author"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+        </div>
+
+        {error ? (
+          <div className="notice notice-error">{error}</div>
+        ) : loading ? (
+          <LoadingRows />
+        ) : cases.length === 0 ? (
+          <EmptyDocket
+            action={
+              <Link className="text-link" href="/file">
+                Bring the first case
+                <ArrowRight size={16} />
+              </Link>
+            }
           />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+        ) : (
+          <div className="case-list">
+            {visible.map((courtCase) => (
+              <div className="case-enter" key={courtCase.id}>
+                  <CaseRow courtCase={courtCase} />
+              </div>
+            ))}
+            {visible.length === 0 ? (
+              <div className="filtered-empty">
+                No case matches that search. The docket is being very literal.
+              </div>
+            ) : null}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

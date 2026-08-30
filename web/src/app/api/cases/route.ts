@@ -16,13 +16,19 @@ const caseSchema = z.object({
   bountyAmount: z.string().regex(/^[1-9][0-9]{0,29}$/),
 });
 
+function publicCase<T extends { userId?: string }>(courtCase: T): Omit<T, "userId"> {
+  return Object.fromEntries(
+    Object.entries(courtCase).filter(([key]) => key !== "userId"),
+  ) as Omit<T, "userId">;
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const mine = url.searchParams.get("mine") === "1";
   try {
     const user = mine ? await requireUser(request) : null;
     const cases = await listCases({ userId: user?.id, limit: 60 });
-    return NextResponse.json({ cases });
+    return NextResponse.json({ cases: cases.map(publicCase) });
   } catch (error) {
     const response = authError(error);
     if (response) return response;
@@ -52,7 +58,7 @@ export async function POST(request: Request) {
       bountyAmount: BigInt(parsed.data.bountyAmount),
       preview,
     });
-    return NextResponse.json({ case: courtCase }, { status: 201 });
+    return NextResponse.json({ case: publicCase(courtCase) }, { status: 201 });
   } catch (error) {
     const response = authError(error);
     if (response) return response;
@@ -61,4 +67,3 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status });
   }
 }
-

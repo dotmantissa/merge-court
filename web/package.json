@@ -9,13 +9,13 @@
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
+    "test:visual": "node scripts/visual-check.mjs",
     "db:init": "tsx scripts/init-db.ts"
   },
   "dependencies": {
     "@privy-io/node": "^0.34.0",
     "@privy-io/react-auth": "^3.38.0",
     "clsx": "^2.1.1",
-    "framer-motion": "^12.23.12",
     "genlayer-js": "^1.1.8",
     "jose": "^6.2.10",
     "lucide-react": "^0.542.0",
@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.62.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pg": "^8.15.5",

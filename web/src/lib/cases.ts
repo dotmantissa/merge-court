@@ -166,7 +166,10 @@ export async function syncCourtCase(id: string): Promise<CourtCase | null> {
   if (!local) return null;
   if (!local.chainCaseId) return local;
 
-  if (local.adjudicationTx && local.status === "reviewing") {
+  if (
+    local.adjudicationTx &&
+    (local.status === "reviewing" || local.status === "appealed")
+  ) {
     try {
       const tx = await transactionState(local.adjudicationTx as `0x${string}`);
       const statusName = String(
@@ -286,4 +289,3 @@ export async function appealCourtCase(input: {
   );
   return { bond: bond.toString(), appealTx };
 }
-
