@@ -1,0 +1,13 @@
+{
+  "network": "studionet",
+  "contractName": "MergeCourt",
+  "contractAddress": "0xdBe04349Fa4B64d9f3BbB13Ca5b4B92F582feF82",
+  "deployerAddress": "0xBC1399c55538eC034d4Da550C03c34Ae0C357f53",
+  "deploymentTransaction": "0x656fdfad8c3072cd2d2dec03f5e215911a89f26d23c1c27f2fd23704bc60d7cc",
+  "deployedAt": "2026-08-30T04:53:39.839Z",
+  "runner": "py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6",
+  "sourceSha256": "c30102595680db9f19878ef706568114aac34f268a899976ab9587a691981859",
+  "initialCaseCount": 0,
+  "schemaMethodCount": 9,
+  "executionResult": "verified through source, schema, and state"
+}
