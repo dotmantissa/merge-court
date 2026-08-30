@@ -1,0 +1,76 @@
+export type Verdict = "FULL" | "PARTIAL" | "REJECT" | "DUPLICATE";
+export type BountyTier = "TINY" | "STANDARD" | "MAJOR" | "CRITICAL";
+
+export type GitHubPreview = {
+  repo: string;
+  issue: {
+    number: number;
+    title: string;
+    body: string;
+    state: string;
+    url: string;
+    author: string;
+    comments: number;
+  };
+  pull: {
+    number: number;
+    title: string;
+    body: string;
+    state: string;
+    url: string;
+    author: string;
+    draft: boolean;
+    merged: boolean;
+    additions: number;
+    deletions: number;
+    changedFiles: number;
+    headSha: string;
+    updatedAt: string;
+  };
+  files: Array<{
+    filename: string;
+    status: string;
+    additions: number;
+    deletions: number;
+  }>;
+  checks: {
+    state: "passing" | "failing" | "pending" | "not reported";
+    total: number;
+  };
+};
+
+export type CourtCase = {
+  id: string;
+  userId?: string;
+  requestRef: string;
+  issueUrl: string;
+  prUrl: string;
+  repo: string;
+  bountyTier: BountyTier;
+  bountyAmount: string;
+  chainCaseId: number | null;
+  filingTx: string | null;
+  adjudicationTx: string | null;
+  status: string;
+  verdict: Verdict | null;
+  payoutBps: number;
+  confidence: number;
+  contributor: string;
+  summary: string;
+  reasonCode: string;
+  duplicateOf: string;
+  scores: {
+    issueFit: number;
+    codeQuality: number;
+    tests: number;
+    originality: number;
+    engagement: number;
+  };
+  findings: string[];
+  evidence: Record<string, unknown>;
+  preview: GitHubPreview | null;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
