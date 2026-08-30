@@ -1,0 +1,4 @@
+genlayer-test==0.2.10
+genvm-linter==0.11.0
+pytest==9.1.1
+

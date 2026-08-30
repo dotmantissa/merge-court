@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+web/.env.local
+web/.next/
+web/node_modules/
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.gltest_cache/
+artifacts/
+coverage/
+deploy/addresses.local.json
+.vercel/
+
