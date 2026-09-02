@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "node --test",
+    "test": "tsx --test",
     "test:visual": "node scripts/visual-check.mjs",
     "db:init": "tsx scripts/init-db.ts"
   },

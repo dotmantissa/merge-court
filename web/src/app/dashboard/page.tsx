@@ -14,10 +14,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-import { CaseRow, LoadingRows } from "@/components/court-ui";
+import { CaseRow, LoadingRows, PaginationControls } from "@/components/court-ui";
 import { useSignInDialog } from "@/components/sign-in-dialog";
 import { useCourtApi } from "@/lib/client-api";
-import type { CourtCase, GitHubProfile } from "@/lib/types";
+import { scoreCaseQuality, scoreContributor } from "@/lib/scoring";
+import type { ContributorStats, CourtCase, GitHubProfile } from "@/lib/types";
 
 type DashboardUser = {
   github: GitHubProfile;
@@ -42,6 +43,8 @@ export default function DashboardPage() {
   const [profile, setProfile] = useState<GitHubProfile | null>(null);
   const [cases, setCases] = useState<CourtCase[]>([]);
   const [error, setError] = useState("");
+  const [repositoryPage, setRepositoryPage] = useState(0);
+  const [casePage, setCasePage] = useState(0);
 
   useEffect(() => {
     if (!ready || !authenticated) return;
@@ -84,6 +87,34 @@ export default function DashboardPage() {
     }),
     [cases],
   );
+  const contributorStats: ContributorStats = useMemo(() => {
+    const scoredCases = cases
+      .map((item) => scoreCaseQuality(item.scores, item.preview))
+      .filter((score): score is number => score !== null);
+    return {
+      totalCases: cases.length,
+      activeCases: cases.filter((item) =>
+        ["submitting", "filing", "filed", "reviewing", "retrying", "appealed"].includes(
+          item.status,
+        ),
+      ).length,
+      ruledCases: cases.filter((item) => item.status === "ruled").length,
+      fullPayouts: cases.filter((item) => item.verdict === "FULL").length,
+      averageCaseScore: scoredCases.length
+        ? scoredCases.reduce((total, score) => total + score, 0) / scoredCases.length
+        : null,
+    };
+  }, [cases]);
+  const contributorScore = profile
+    ? scoreContributor(profile, contributorStats)
+    : 0;
+  const repositoryStart = repositoryPage * 10;
+  const visibleRepositories = profile?.repositories.slice(
+    repositoryStart,
+    repositoryStart + 10,
+  ) ?? [];
+  const caseStart = casePage * 10;
+  const visibleCases = cases.slice(caseStart, caseStart + 10);
 
   if (!ready || (authenticated && loading && !profile)) {
     return (
@@ -160,9 +191,9 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="experience-score">
-          <span>Experience score</span>
-          <strong>{profile.experienceScore}</strong>
-          <small>Based on public GitHub activity</small>
+          <span>Merge Court score</span>
+          <strong>{contributorScore}</strong>
+          <small>GitHub activity and court record</small>
         </div>
       </section>
 
@@ -234,7 +265,7 @@ export default function DashboardPage() {
         </div>
         {profile.repositories.length ? (
           <div className="repository-list">
-            {profile.repositories.map((repository) => (
+            {visibleRepositories.map((repository) => (
               <a className="repository-row" href={repository.url} target="_blank" rel="noreferrer" key={repository.url}>
                 <div>
                   <FolderGit2 size={17} />
@@ -248,6 +279,14 @@ export default function DashboardPage() {
         ) : (
           <p className="dashboard-empty">No public repositories were returned by GitHub.</p>
         )}
+        {profile.repositories.length > 10 ? (
+          <PaginationControls
+            page={repositoryPage}
+            hasNext={repositoryStart + 10 < profile.repositories.length}
+            onPrevious={() => setRepositoryPage((page) => page - 1)}
+            onNext={() => setRepositoryPage((page) => page + 1)}
+          />
+        ) : null}
       </section>
 
       {cases.length ? (
@@ -259,10 +298,16 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="case-list">
-            {cases.slice(0, 5).map((courtCase) => (
+            {visibleCases.map((courtCase) => (
               <CaseRow key={courtCase.id} courtCase={courtCase} />
             ))}
           </div>
+          <PaginationControls
+            page={casePage}
+            hasNext={caseStart + 10 < cases.length}
+            onPrevious={() => setCasePage((page) => page - 1)}
+            onNext={() => setCasePage((page) => page + 1)}
+          />
         </section>
       ) : null}
     </div>

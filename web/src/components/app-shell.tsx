@@ -8,6 +8,7 @@ import {
   LogOut,
   Plus,
   Scale,
+  Trophy,
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
@@ -27,6 +28,7 @@ const nav = [
   { href: "/file", label: "File a case", icon: Plus },
   { href: "/mine", label: "My cases", icon: FolderClock },
   { href: "/dashboard", label: "Dashboard", icon: UserRound },
+  { href: "/leaderboard", label: "Rankings", icon: Trophy },
 ];
 
 function isCurrent(pathname: string, href: string) {

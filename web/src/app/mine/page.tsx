@@ -9,6 +9,7 @@ import {
   CaseRow,
   EmptyDocket,
   LoadingRows,
+  PaginationControls,
 } from "@/components/court-ui";
 import { useSignInDialog } from "@/components/sign-in-dialog";
 import { useCourtApi } from "@/lib/client-api";
@@ -21,6 +22,7 @@ export default function MyCasesPage() {
   const [cases, setCases] = useState<CourtCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [casePage, setCasePage] = useState(0);
 
   useEffect(() => {
     if (!ready || !authenticated) return;
@@ -105,11 +107,19 @@ export default function MyCasesPage() {
         ) : loading ? (
           <LoadingRows />
         ) : cases.length ? (
-          <div className="case-list">
-            {cases.map((courtCase) => (
-              <CaseRow key={courtCase.id} courtCase={courtCase} />
-            ))}
-          </div>
+          <>
+            <div className="case-list">
+              {cases.slice(casePage * 10, casePage * 10 + 10).map((courtCase) => (
+                <CaseRow key={courtCase.id} courtCase={courtCase} />
+              ))}
+            </div>
+            <PaginationControls
+              page={casePage}
+              hasNext={(casePage + 1) * 10 < cases.length}
+              onPrevious={() => setCasePage((page) => page - 1)}
+              onNext={() => setCasePage((page) => page + 1)}
+            />
+          </>
         ) : (
           <EmptyDocket
             mine

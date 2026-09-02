@@ -68,6 +68,10 @@ function shortHash(value: string | null) {
   return value.length > 18 ? `${value.slice(0, 10)}...${value.slice(-6)}` : value;
 }
 
+function studioTransactionUrl(value: string | null) {
+  return value ? `https://explorer-studio.genlayer.com/tx/${value}` : null;
+}
+
 function evidenceFacts(courtCase: CourtCase) {
   const evidence = courtCase.evidence;
   const facts: Array<{ label: string; value: string }> = [];
@@ -500,7 +504,20 @@ export default function CasePage() {
             </div>
             <div className="transaction-row">
               <span>Filing</span>
-              <code>{shortHash(courtCase.filingTx)}</code>
+              {studioTransactionUrl(courtCase.filingTx) ? (
+                <a
+                  className="transaction-link"
+                  href={studioTransactionUrl(courtCase.filingTx) ?? undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Open filing transaction in the Studionet explorer"
+                >
+                  <code>{shortHash(courtCase.filingTx)}</code>
+                  <ExternalLink size={13} />
+                </a>
+              ) : (
+                <code>{shortHash(courtCase.filingTx)}</code>
+              )}
               <button
                 type="button"
                 aria-label="Copy filing transaction"
@@ -512,7 +529,20 @@ export default function CasePage() {
             </div>
             <div className="transaction-row">
               <span>Review</span>
-              <code>{shortHash(courtCase.adjudicationTx)}</code>
+              {studioTransactionUrl(courtCase.adjudicationTx) ? (
+                <a
+                  className="transaction-link"
+                  href={studioTransactionUrl(courtCase.adjudicationTx) ?? undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Open review transaction in the Studionet explorer"
+                >
+                  <code>{shortHash(courtCase.adjudicationTx)}</code>
+                  <ExternalLink size={13} />
+                </a>
+              ) : (
+                <code>{shortHash(courtCase.adjudicationTx)}</code>
+              )}
               <button
                 type="button"
                 aria-label="Copy review transaction"

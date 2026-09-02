@@ -10,6 +10,8 @@ import {
   FileCode2,
   Gavel,
   GitPullRequest,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -158,6 +160,48 @@ export function LoadingRows() {
           <span />
         </div>
       ))}
+    </div>
+  );
+}
+
+export function PaginationControls({
+  page,
+  hasNext,
+  onPrevious,
+  onNext,
+  disabled = false,
+}: {
+  page: number;
+  hasNext: boolean;
+  onPrevious: () => void;
+  onNext: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="pagination-controls" aria-label="Pagination">
+      <button
+        className="button button-light"
+        type="button"
+        onClick={onPrevious}
+        disabled={disabled || page === 0}
+        title="Previous page"
+        aria-label="Previous page"
+      >
+        <ChevronLeft size={17} />
+        Previous
+      </button>
+      <span>Page {page + 1}</span>
+      <button
+        className="button button-light"
+        type="button"
+        onClick={onNext}
+        disabled={disabled || !hasNext}
+        title="Next page"
+        aria-label="Next page"
+      >
+        Next
+        <ChevronRight size={17} />
+      </button>
     </div>
   );
 }

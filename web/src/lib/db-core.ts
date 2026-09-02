@@ -1,6 +1,14 @@
 import pg from "pg";
 
-import type { CourtCase, GitHubPreview } from "@/lib/types";
+import type {
+  CaseLeaderboardEntry,
+  ContributorStats,
+  ContributorSummary,
+  CourtCase,
+  GitHubPreview,
+  GitHubProfile,
+} from "@/lib/types";
+import { scoreCaseQuality, scoreContributor } from "@/lib/scoring";
 
 const globalDb = globalThis as unknown as {
   mergeCourtPool?: pg.Pool;
@@ -189,4 +197,208 @@ export async function getCaseById(id: string): Promise<CourtCase | null> {
     [id],
   );
   return result.rows[0] ? mapCase(result.rows[0]) : null;
+}
+
+type ContributorRow = {
+  id: string;
+  github_login: string;
+  github_profile: GitHubProfile;
+  created_at: Date;
+  total_cases: string;
+  active_cases: string;
+  ruled_cases: string;
+  full_payouts: string;
+  average_case_score: string | null;
+};
+
+function contributorFromRow(row: ContributorRow): ContributorSummary {
+  const stats: ContributorStats = {
+    totalCases: Number(row.total_cases),
+    activeCases: Number(row.active_cases),
+    ruledCases: Number(row.ruled_cases),
+    fullPayouts: Number(row.full_payouts),
+    averageCaseScore:
+      row.average_case_score === null ? null : Number(row.average_case_score),
+  };
+  return {
+    login: row.github_login,
+    name: row.github_profile.name || row.github_login,
+    avatarUrl: row.github_profile.avatarUrl,
+    profileUrl: row.github_profile.profileUrl,
+    score: scoreContributor(row.github_profile, stats),
+    github: row.github_profile,
+    stats,
+    joinedAt: row.created_at.toISOString(),
+  };
+}
+
+export async function listContributors(options: {
+  search?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{ contributors: ContributorSummary[]; hasMore: boolean }> {
+  await ensureDb();
+  const limit = Math.min(Math.max(options.limit ?? 10, 1), 10);
+  const offset = Math.max(options.offset ?? 0, 0);
+  const search = options.search?.trim() ?? "";
+  const values: unknown[] = [];
+  const filters = ["u.github_login IS NOT NULL"];
+  if (search) {
+    values.push(`%${search}%`);
+    filters.push(
+      `(u.github_login ILIKE $${values.length} OR COALESCE(u.github_profile->>'name', '') ILIKE $${values.length})`,
+    );
+  }
+  const result = await db().query<ContributorRow>(
+    `
+      SELECT
+        u.id,
+        u.github_login,
+        u.github_profile,
+        u.created_at,
+        count(c.id)::text AS total_cases,
+        count(c.id) FILTER (
+          WHERE c.status IN ('submitting', 'filing', 'filed', 'dispatching', 'retrying', 'reviewing', 'appealed')
+        )::text AS active_cases,
+        count(c.id) FILTER (WHERE c.status = 'ruled')::text AS ruled_cases,
+        count(c.id) FILTER (WHERE c.verdict = 'FULL')::text AS full_payouts,
+        avg(
+          CASE
+            WHEN c.issue_fit > 0 OR c.code_quality > 0 OR c.tests_score > 0
+            THEN c.issue_fit * 0.5 + c.code_quality * 0.2 + c.tests_score * 0.15
+              + c.originality * 0.1 + c.engagement * 0.05
+            ELSE NULL
+          END
+        )::text AS average_case_score
+      FROM users u
+      LEFT JOIN cases c ON c.user_id = u.id
+      WHERE ${filters.join(" AND ")}
+      GROUP BY u.id
+    `,
+    values,
+  );
+  const ranked = result.rows.map(contributorFromRow);
+  ranked.sort(
+    (left, right) =>
+      right.score - left.score ||
+      right.stats.totalCases - left.stats.totalCases ||
+      left.joinedAt.localeCompare(right.joinedAt),
+  );
+  const rows = ranked.slice(offset, offset + limit + 1);
+  return {
+    contributors: rows.slice(0, limit),
+    hasMore: rows.length > limit,
+  };
+}
+
+type CaseLeaderboardRow = CaseRow & {
+  github_login: string;
+  github_name: string;
+  github_avatar_url: string;
+};
+
+export async function listCaseLeaderboard(options: {
+  search?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{ cases: CaseLeaderboardEntry[]; hasMore: boolean }> {
+  await ensureDb();
+  const limit = Math.min(Math.max(options.limit ?? 10, 1), 10);
+  const offset = Math.max(options.offset ?? 0, 0);
+  const search = options.search?.trim() ?? "";
+  const values: unknown[] = [];
+  const filters = [
+    "(c.issue_fit > 0 OR c.code_quality > 0 OR c.tests_score > 0 OR c.originality > 0 OR c.engagement > 0)",
+  ];
+  if (search) {
+    values.push(`%${search}%`);
+    filters.push(
+      `(c.repo ILIKE $${values.length} OR c.pr_url ILIKE $${values.length} OR COALESCE(u.github_login, '') ILIKE $${values.length})`,
+    );
+  }
+  values.push(limit + 1, offset);
+  const result = await db().query<CaseLeaderboardRow>(
+    `
+      SELECT
+        c.*,
+        u.github_login,
+        COALESCE(u.github_profile->>'name', u.github_login) AS github_name,
+        COALESCE(u.github_profile->>'avatarUrl', '') AS github_avatar_url
+      FROM cases c
+      JOIN users u ON u.id = c.user_id
+      WHERE ${filters.join(" AND ")}
+      ORDER BY
+        c.issue_fit * 0.5 + c.code_quality * 0.2 + c.tests_score * 0.15
+          + c.originality * 0.1 + c.engagement * 0.05 DESC,
+        c.created_at DESC
+      LIMIT $${values.length - 1}
+      OFFSET $${values.length}
+    `,
+    values,
+  );
+  const cases = result.rows
+    .map((row) => {
+      const courtCase = mapCase(row);
+      const caseScore = scoreCaseQuality(courtCase.scores, courtCase.preview);
+      if (caseScore === null) return null;
+      return {
+        ...courtCase,
+        caseScore,
+        contributorProfile: {
+          login: row.github_login,
+          name: row.github_name,
+          avatarUrl: row.github_avatar_url,
+        },
+      };
+    })
+    .filter((item): item is CaseLeaderboardEntry => item !== null);
+  return {
+    cases: cases.slice(0, limit),
+    hasMore: result.rows.length > limit,
+  };
+}
+
+export async function getContributor(
+  login: string,
+): Promise<{ contributor: ContributorSummary; cases: CourtCase[] } | null> {
+  await ensureDb();
+  const result = await db().query<ContributorRow>(
+    `
+      SELECT
+        u.id,
+        u.github_login,
+        u.github_profile,
+        u.created_at,
+        count(c.id)::text AS total_cases,
+        count(c.id) FILTER (
+          WHERE c.status IN ('submitting', 'filing', 'filed', 'dispatching', 'retrying', 'reviewing', 'appealed')
+        )::text AS active_cases,
+        count(c.id) FILTER (WHERE c.status = 'ruled')::text AS ruled_cases,
+        count(c.id) FILTER (WHERE c.verdict = 'FULL')::text AS full_payouts,
+        avg(
+          CASE
+            WHEN c.issue_fit > 0 OR c.code_quality > 0 OR c.tests_score > 0
+            THEN c.issue_fit * 0.5 + c.code_quality * 0.2 + c.tests_score * 0.15
+              + c.originality * 0.1 + c.engagement * 0.05
+            ELSE NULL
+          END
+        )::text AS average_case_score
+      FROM users u
+      LEFT JOIN cases c ON c.user_id = u.id
+      WHERE lower(u.github_login) = lower($1)
+      GROUP BY u.id
+      LIMIT 1
+    `,
+    [login],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const caseResult = await db().query<CaseRow>(
+    "SELECT * FROM cases WHERE user_id = $1 ORDER BY created_at DESC LIMIT 60",
+    [row.id],
+  );
+  return {
+    contributor: contributorFromRow(row),
+    cases: caseResult.rows.map(mapCase),
+  };
 }

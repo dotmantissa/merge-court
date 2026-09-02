@@ -66,6 +66,25 @@ export type GitHubProfile = {
   experienceScore: number;
 };
 
+export type ContributorStats = {
+  totalCases: number;
+  activeCases: number;
+  ruledCases: number;
+  fullPayouts: number;
+  averageCaseScore: number | null;
+};
+
+export type ContributorSummary = {
+  login: string;
+  name: string;
+  avatarUrl: string;
+  profileUrl: string;
+  score: number;
+  github: GitHubProfile;
+  stats: ContributorStats;
+  joinedAt: string;
+};
+
 export type CourtCase = {
   id: string;
   userId?: string;
@@ -100,4 +119,13 @@ export type CourtCase = {
   error: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type CaseLeaderboardEntry = CourtCase & {
+  caseScore: number;
+  contributorProfile: {
+    login: string;
+    name: string;
+    avatarUrl: string;
+  };
 };

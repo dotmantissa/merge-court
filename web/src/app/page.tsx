@@ -15,6 +15,7 @@ import {
   CaseRow,
   EmptyDocket,
   LoadingRows,
+  PaginationControls,
 } from "@/components/court-ui";
 import { useCourtApi } from "@/lib/client-api";
 import type { CourtCase } from "@/lib/types";
@@ -35,6 +36,7 @@ export default function DocketPage() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [casePage, setCasePage] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -142,7 +144,10 @@ export default function DocketPage() {
                 aria-selected={filter === item.value}
                 className={filter === item.value ? "is-active" : ""}
                 key={item.value}
-                onClick={() => setFilter(item.value)}
+                onClick={() => {
+                  setFilter(item.value);
+                  setCasePage(0);
+                }}
               >
                 {item.label}
               </button>
@@ -155,7 +160,10 @@ export default function DocketPage() {
               type="search"
               placeholder="Repo, pull request, or author"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setCasePage(0);
+              }}
             />
           </label>
         </div>
@@ -174,18 +182,28 @@ export default function DocketPage() {
             }
           />
         ) : (
-          <div className="case-list">
-            {visible.map((courtCase) => (
-              <div className="case-enter" key={courtCase.id}>
+          <>
+            <div className="case-list">
+              {visible.slice(casePage * 10, casePage * 10 + 10).map((courtCase) => (
+                <div className="case-enter" key={courtCase.id}>
                   <CaseRow courtCase={courtCase} />
-              </div>
-            ))}
-            {visible.length === 0 ? (
-              <div className="filtered-empty">
-                No case matches that search. The docket is being very literal.
-              </div>
+                </div>
+              ))}
+              {visible.length === 0 ? (
+                <div className="filtered-empty">
+                  No case matches that search. The docket is being very literal.
+                </div>
+              ) : null}
+            </div>
+            {visible.length > 10 ? (
+              <PaginationControls
+                page={casePage}
+                hasNext={(casePage + 1) * 10 < visible.length}
+                onPrevious={() => setCasePage((page) => page - 1)}
+                onNext={() => setCasePage((page) => page + 1)}
+              />
             ) : null}
-          </div>
+          </>
         )}
       </section>
     </div>
