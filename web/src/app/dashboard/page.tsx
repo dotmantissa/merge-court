@@ -17,8 +17,8 @@ import { useEffect, useMemo, useState } from "react";
 import { CaseRow, LoadingRows, PaginationControls } from "@/components/court-ui";
 import { useSignInDialog } from "@/components/sign-in-dialog";
 import { useCourtApi } from "@/lib/client-api";
-import { scoreCaseQuality, scoreContributor } from "@/lib/scoring";
-import type { ContributorStats, CourtCase, GitHubProfile } from "@/lib/types";
+import { scoreContributor } from "@/lib/scoring";
+import type { CourtCase, GitHubProfile } from "@/lib/types";
 
 type DashboardUser = {
   github: GitHubProfile;
@@ -87,27 +87,7 @@ export default function DashboardPage() {
     }),
     [cases],
   );
-  const contributorStats: ContributorStats = useMemo(() => {
-    const scoredCases = cases
-      .map((item) => scoreCaseQuality(item.scores, item.preview))
-      .filter((score): score is number => score !== null);
-    return {
-      totalCases: cases.length,
-      activeCases: cases.filter((item) =>
-        ["submitting", "filing", "filed", "reviewing", "retrying", "appealed"].includes(
-          item.status,
-        ),
-      ).length,
-      ruledCases: cases.filter((item) => item.status === "ruled").length,
-      fullPayouts: cases.filter((item) => item.verdict === "FULL").length,
-      averageCaseScore: scoredCases.length
-        ? scoredCases.reduce((total, score) => total + score, 0) / scoredCases.length
-        : null,
-    };
-  }, [cases]);
-  const contributorScore = profile
-    ? scoreContributor(profile, contributorStats)
-    : 0;
+  const contributorScore = profile ? scoreContributor(profile) : 0;
   const repositoryStart = repositoryPage * 10;
   const visibleRepositories = profile?.repositories.slice(
     repositoryStart,

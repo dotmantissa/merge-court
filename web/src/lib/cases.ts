@@ -18,6 +18,29 @@ import {
 } from "@/lib/review-transaction";
 import type { BountyTier, CourtCase, GitHubPreview } from "@/lib/types";
 
+export type DuplicateCaseMatch = {
+  id: string;
+  issueUrl: string;
+  prUrl: string;
+  match: "issue" | "pull_request" | "both";
+};
+
+export class DuplicateCaseError extends Error {
+  readonly case: DuplicateCaseMatch;
+
+  constructor(caseMatch: DuplicateCaseMatch) {
+    const message =
+      caseMatch.match === "both"
+        ? "That issue and pull request already have a Merge Court case."
+        : caseMatch.match === "issue"
+          ? "That issue already has a Merge Court case."
+          : "That pull request already has a Merge Court case.";
+    super(message);
+    this.name = "DuplicateCaseError";
+    this.case = caseMatch;
+  }
+}
+
 type ChainCase = {
   exists?: boolean;
   case_id?: number | string;
@@ -162,6 +185,40 @@ async function startReview(id: string, chainCaseId: number) {
   }
 }
 
+async function findDuplicateCase(
+  issueUrl: string,
+  prUrl: string,
+): Promise<DuplicateCaseMatch | null> {
+  const result = await db().query<{
+    id: string;
+    issue_url: string;
+    pr_url: string;
+  }>(
+    `
+      SELECT id, issue_url, pr_url
+      FROM cases
+      WHERE issue_url = $1 OR pr_url = $2
+      ORDER BY (issue_url = $1 AND pr_url = $2) DESC, created_at ASC
+      LIMIT 1
+    `,
+    [issueUrl, prUrl],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const issueMatches = row.issue_url === issueUrl;
+  const prMatches = row.pr_url === prUrl;
+  return {
+    id: row.id,
+    issueUrl: row.issue_url,
+    prUrl: row.pr_url,
+    match: issueMatches && prMatches
+      ? "both"
+      : issueMatches
+        ? "issue"
+        : "pull_request",
+  };
+}
+
 export async function createCourtCase(input: {
   user: AuthUser;
   issueUrl: string;
@@ -184,6 +241,9 @@ export async function createCourtCase(input: {
     throw new Error("You have reached today’s case limit");
   }
 
+  const duplicate = await findDuplicateCase(input.issueUrl, input.prUrl);
+  if (duplicate) throw new DuplicateCaseError(duplicate);
+
   const requestRef = createHash("sha256")
     .update(`${input.user.privyId}:${input.prUrl}`)
     .digest("hex");
@@ -194,7 +254,7 @@ export async function createCourtCase(input: {
         bounty_tier, bounty_amount, status, preview
       )
       VALUES ($1, $2, $3, $4, $5, $6, $7, 'submitting', $8)
-      ON CONFLICT (pr_url) DO NOTHING
+      ON CONFLICT DO NOTHING
       RETURNING *
     `,
     [
@@ -209,7 +269,14 @@ export async function createCourtCase(input: {
     ],
   );
   if (!inserted.rows[0]) {
-    throw new Error("That pull request already has a case");
+    const concurrentDuplicate = await findDuplicateCase(
+      input.issueUrl,
+      input.prUrl,
+    );
+    if (concurrentDuplicate) {
+      throw new DuplicateCaseError(concurrentDuplicate);
+    }
+    throw new Error("The case could not be opened because the records changed.");
   }
   const localId = inserted.rows[0].id as string;
 

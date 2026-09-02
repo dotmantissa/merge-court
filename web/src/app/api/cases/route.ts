@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { authError, requireUser } from "@/lib/auth";
-import { createCourtCase, listCases } from "@/lib/cases";
+import {
+  createCourtCase,
+  DuplicateCaseError,
+  listCases,
+} from "@/lib/cases";
 import {
   fetchGitHubPreview,
   GitHubInputError,
@@ -63,6 +67,19 @@ export async function POST(request: Request) {
     const response = authError(error);
     if (response) return response;
     const message = error instanceof Error ? error.message : "Case filing failed";
+    if (error instanceof DuplicateCaseError) {
+      return NextResponse.json(
+        {
+          error: message,
+          existingCaseId: error.case.id,
+          existingCase: {
+            issueUrl: error.case.issueUrl,
+            prUrl: error.case.prUrl,
+          },
+        },
+        { status: 409 },
+      );
+    }
     const status = error instanceof GitHubInputError ? 400 : 422;
     return NextResponse.json({ error: message }, { status });
   }

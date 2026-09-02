@@ -1209,6 +1209,24 @@ h3 {
   background: color-mix(in srgb, var(--yellow) 58%, var(--paper));
 }
 
+.notice-error > div {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.notice-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 720;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .compact-heading {
   align-items: center;
   padding-bottom: 34px;

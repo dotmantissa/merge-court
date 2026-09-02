@@ -15,10 +15,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { type FormEvent, useMemo, useState } from "react";
 
 import { useSignInDialog } from "@/components/sign-in-dialog";
-import { useCourtApi } from "@/lib/client-api";
+import { ApiError, useCourtApi } from "@/lib/client-api";
 import type { BountyTier, CourtCase, GitHubPreview } from "@/lib/types";
 
 const tiers: Array<{
@@ -52,6 +53,7 @@ export default function FileCasePage() {
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [filing, setFiling] = useState(false);
   const [error, setError] = useState("");
+  const [duplicateCaseId, setDuplicateCaseId] = useState<string | null>(null);
 
   const currentPair = useMemo(
     () => `${issueUrl.trim()}|${prUrl.trim()}`,
@@ -62,6 +64,7 @@ export default function FileCasePage() {
   async function loadPreview(event: FormEvent) {
     event.preventDefault();
     setError("");
+    setDuplicateCaseId(null);
     setLoadingPreview(true);
     try {
       const query = new URLSearchParams({
@@ -95,6 +98,7 @@ export default function FileCasePage() {
       return;
     }
     setError("");
+    setDuplicateCaseId(null);
     setFiling(true);
     try {
       const result = await api<{ case: CourtCase }>(
@@ -113,6 +117,12 @@ export default function FileCasePage() {
       router.push(`/cases/${result.case.id}`);
     } catch (filingError) {
       setError(requestMessage(filingError));
+      if (filingError instanceof ApiError) {
+        const existingCaseId = filingError.details.existingCaseId;
+        setDuplicateCaseId(
+          typeof existingCaseId === "string" ? existingCaseId : null,
+        );
+      }
       setFiling(false);
     }
   }
@@ -234,7 +244,18 @@ export default function FileCasePage() {
           {error ? (
             <div className="notice notice-error">
               <CircleAlert size={18} />
-              {error}
+              <div>
+                <span>{error}</span>
+                {duplicateCaseId ? (
+                  <Link
+                    className="notice-link"
+                    href={`/cases/${duplicateCaseId}`}
+                  >
+                    View the existing case
+                    <ArrowRight size={14} />
+                  </Link>
+                ) : null}
+              </div>
             </div>
           ) : null}
 

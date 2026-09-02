@@ -5,10 +5,16 @@ import { useCallback } from "react";
 
 export class ApiError extends Error {
   status: number;
+  details: Record<string, unknown>;
 
-  constructor(message: string, status: number) {
+  constructor(
+    message: string,
+    status: number,
+    details: Record<string, unknown> = {},
+  ) {
     super(message);
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -31,9 +37,14 @@ export function useCourtApi() {
       });
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
+        [key: string]: unknown;
       };
       if (!response.ok) {
-        throw new ApiError(payload.error ?? "The request could not be completed", response.status);
+        throw new ApiError(
+          payload.error ?? "The request could not be completed",
+          response.status,
+          payload,
+        );
       }
       return payload as T;
     },

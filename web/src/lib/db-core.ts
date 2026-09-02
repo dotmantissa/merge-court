@@ -103,6 +103,8 @@ async function createSchema() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS github_synced_at TIMESTAMPTZ;
     CREATE UNIQUE INDEX IF NOT EXISTS users_github_login_idx
       ON users(github_login) WHERE github_login IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS cases_issue_url_idx
+      ON cases(issue_url);
     ALTER TABLE cases ADD COLUMN IF NOT EXISTS review_attempts INT
       NOT NULL DEFAULT 0;
   `);
@@ -225,7 +227,7 @@ function contributorFromRow(row: ContributorRow): ContributorSummary {
     name: row.github_profile.name || row.github_login,
     avatarUrl: row.github_profile.avatarUrl,
     profileUrl: row.github_profile.profileUrl,
-    score: scoreContributor(row.github_profile, stats),
+    score: scoreContributor(row.github_profile),
     github: row.github_profile,
     stats,
     joinedAt: row.created_at.toISOString(),

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { scoreCaseQuality, scoreContributor } from "../src/lib/scoring";
-import type { ContributorStats, GitHubProfile } from "../src/lib/types";
+import type { GitHubProfile } from "../src/lib/types";
 
 const profile: GitHubProfile = {
   login: "octocat",
@@ -23,25 +23,9 @@ const profile: GitHubProfile = {
   experienceScore: 76,
 };
 
-const noCases: ContributorStats = {
-  totalCases: 0,
-  activeCases: 0,
-  ruledCases: 0,
-  fullPayouts: 0,
-  averageCaseScore: null,
-};
-
 test("contributor scores stay within the 0-100 range", () => {
-  assert.equal(scoreContributor(profile, noCases), 76);
-  assert.ok(
-    scoreContributor(profile, {
-      ...noCases,
-      totalCases: 8,
-      ruledCases: 8,
-      fullPayouts: 8,
-      averageCaseScore: 100,
-    }) <= 100,
-  );
+  assert.equal(scoreContributor(profile), 76);
+  assert.equal(scoreContributor({ ...profile, totalPullRequests: 800 }), 76);
 });
 
 test("case quality weights issue fit most heavily", () => {

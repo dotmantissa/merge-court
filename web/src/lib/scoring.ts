@@ -1,5 +1,4 @@
 import type {
-  ContributorStats,
   CourtCase,
   GitHubProfile,
   GitHubPreview,
@@ -29,25 +28,8 @@ export function scoreCaseQuality(
 
 export function scoreContributor(
   profile: GitHubProfile,
-  stats: ContributorStats,
 ): number {
-  if (stats.totalCases === 0) return bounded(Math.round(profile.experienceScore));
-
-  const courtQuality = stats.averageCaseScore ?? 0;
-  const participation = Math.min(100, stats.totalCases * 20);
-  const rulingRate =
-    stats.totalCases > 0
-      ? Math.min(100, (stats.ruledCases / stats.totalCases) * 100)
-      : 0;
-
-  return Math.round(
-    bounded(
-      profile.experienceScore * 0.7 +
-        courtQuality * 0.15 +
-        participation * 0.1 +
-        rulingRate * 0.05,
-    ),
-  );
+  return bounded(Math.round(profile.experienceScore));
 }
 
 export function scoreLabel(score: number) {
