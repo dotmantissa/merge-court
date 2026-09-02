@@ -37,6 +37,7 @@ import {
 } from "@/components/court-ui";
 import { useSignInDialog } from "@/components/sign-in-dialog";
 import { useCourtApi } from "@/lib/client-api";
+import { scoreCaseQuality, scoreLabel } from "@/lib/scoring";
 import type { CourtCase } from "@/lib/types";
 
 const scoreLabels: Array<{
@@ -165,6 +166,13 @@ export default function CasePage() {
 
   const facts = useMemo(
     () => (courtCase ? evidenceFacts(courtCase) : []),
+    [courtCase],
+  );
+  const overallScore = useMemo(
+    () =>
+      courtCase
+        ? scoreCaseQuality(courtCase.scores, courtCase.preview)
+        : null,
     [courtCase],
   );
 
@@ -384,6 +392,18 @@ export default function CasePage() {
                 <h2>How the work held up</h2>
               </div>
               <ShieldCheck size={21} />
+            </div>
+            <div className="case-overall-score" aria-label="Overall case score">
+              <div>
+                <span>Overall case score</span>
+                <small>
+                  {overallScore === null
+                    ? "Available after the validators issue a ruling"
+                    : `${scoreLabel(overallScore)} · weighted from the ruling scores`}
+                </small>
+              </div>
+              <strong>{overallScore === null ? "—" : overallScore}</strong>
+              <span>/100</span>
             </div>
             <div className="score-list">
               {scoreLabels.map((score) => {

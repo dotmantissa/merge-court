@@ -2400,6 +2400,50 @@ textarea::placeholder {
   gap: 20px;
 }
 
+.case-overall-score {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 10px;
+  margin: 2px 0 28px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-soft);
+}
+
+.case-overall-score > div {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.case-overall-score > div > span {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.case-overall-score small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.case-overall-score strong {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.case-overall-score > span {
+  padding-bottom: 2px;
+  color: var(--muted);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 11px;
+}
+
 .score-row {
   display: grid;
   grid-template-columns: 210px minmax(120px, 1fr) 34px;
@@ -3141,6 +3185,14 @@ textarea::placeholder {
   .score-row {
     grid-template-columns: 1fr 30px;
     gap: 8px 12px;
+  }
+
+  .case-overall-score {
+    padding: 14px;
+  }
+
+  .case-overall-score small {
+    white-space: normal;
   }
 
   .score-track {
