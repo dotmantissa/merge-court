@@ -51,6 +51,26 @@ function transactionHash(value: unknown): string {
 
 function friendlyError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
+  const code =
+    error && typeof error === "object" && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+  const constraint =
+    error && typeof error === "object" && "constraint" in error
+      ? String((error as { constraint?: unknown }).constraint ?? "")
+      : "";
+  if (
+    (code === "23505" && constraint === "cases_chain_case_id_key") ||
+    message.includes("cases_chain_case_id_key")
+  ) {
+    return "The chain returned a case number already indexed by this docket. Refresh and try filing again.";
+  }
+  if (
+    (code === "23505" && constraint === "cases_pr_url_key") ||
+    message.includes("cases_pr_url_key")
+  ) {
+    return "That pull request already has a case.";
+  }
   if (message.includes("[EXPECTED]")) {
     return message.split("[EXPECTED]").pop()?.trim() || "The case was rejected";
   }
@@ -129,15 +149,16 @@ async function startReview(id: string, chainCaseId: number) {
       [id, adjudicationTx],
     );
   } catch (error) {
+    const message = friendlyError(error);
     await db().query(
       `
         UPDATE cases
         SET status = 'failed', error = $2, updated_at = now()
         WHERE id = $1
       `,
-      [id, friendlyError(error)],
+      [id, message],
     );
-    throw error;
+    throw new Error(message);
   }
 }
 
@@ -224,15 +245,16 @@ export async function createCourtCase(input: {
 
     await startReview(localId, chainCaseId);
   } catch (error) {
+    const message = friendlyError(error);
     await db().query(
       `
         UPDATE cases
         SET status = 'failed', error = $2, updated_at = now()
         WHERE id = $1
       `,
-      [localId, friendlyError(error)],
+      [localId, message],
     );
-    throw error;
+    throw new Error(message);
   }
   const saved = await getCaseById(localId);
   if (!saved) throw new Error("Case persistence failed");
@@ -242,6 +264,16 @@ export async function createCourtCase(input: {
 export async function syncCourtCase(id: string): Promise<CourtCase | null> {
   let local = await getCaseById(id);
   if (!local) return null;
+  if (local.error) {
+    const normalizedError = friendlyError(local.error);
+    if (normalizedError !== local.error) {
+      await db().query(
+        "UPDATE cases SET error = $2, updated_at = now() WHERE id = $1",
+        [id, normalizedError],
+      );
+      local = { ...local, error: normalizedError };
+    }
+  }
   try {
     const age = Date.now() - Date.parse(local.updatedAt);
     if (age > 2 * 60 * 1000 && local.status === "dispatching") {
@@ -359,11 +391,12 @@ export async function retryCourtCase(input: {
       throw new Error("The contract case is not ready for another review");
     }
   } catch (error) {
+    const message = friendlyError(error);
     await db().query(
       "UPDATE cases SET status = 'failed', error = $2, updated_at = now() WHERE id = $1",
-      [input.caseId, friendlyError(error)],
+      [input.caseId, message],
     );
-    throw error;
+    throw new Error(message);
   }
   const saved = await getCaseById(input.caseId);
   if (!saved) throw new Error("Case persistence failed");
