@@ -424,7 +424,7 @@ def _query_terms(value: str) -> str:
     return "+".join(words)
 
 
-def _fetch_json(url: str) -> object:
+def _fetch_json(url: str, required: bool = True) -> object:
     response = gl.nondet.web.get(
         url,
         headers={
@@ -433,11 +433,17 @@ def _fetch_json(url: str) -> object:
             "User-Agent": "MergeCourt-GenLayer",
         },
     )
-    if response.status == 404:
+    if response.status == 404 and required:
         raise gl.vm.UserError(ERROR_EXTERNAL + " GitHub record was not found")
+    if response.status == 404:
+        return {}
     if response.status in (403, 408, 429) or response.status >= 500:
+        if not required:
+            return {}
         raise gl.vm.UserError(ERROR_TRANSIENT + " GitHub is temporarily unavailable")
     if response.status != 200 or response.body is None:
+        if not required:
+            return {}
         raise gl.vm.UserError(ERROR_EXTERNAL + " GitHub request failed")
     body = response.body
     if isinstance(body, str):
@@ -447,6 +453,8 @@ def _fetch_json(url: str) -> object:
     try:
         return json.loads(body.decode("utf-8"))
     except Exception:
+        if not required:
+            return {}
         raise gl.vm.UserError(ERROR_EXTERNAL + " GitHub returned invalid JSON")
 
 
@@ -487,54 +495,27 @@ def _collect_github_evidence(issue_url: str, pr_url: str) -> dict:
             "/pulls/" + str(pr_ref["number"]) + "/files?per_page=100",
         )
     )
-    commits_raw = _fetch_json(
-        _github_api(
-            pr_ref,
-            "/pulls/" + str(pr_ref["number"]) + "/commits?per_page=100",
-        )
-    )
-    comments_raw = _fetch_json(
-        _github_api(
-            pr_ref,
-            "/issues/" + str(pr_ref["number"]) + "/comments?per_page=100",
-        )
-    )
-    reviews_raw = _fetch_json(
-        _github_api(
-            pr_ref,
-            "/pulls/" + str(pr_ref["number"]) + "/reviews?per_page=100",
-        )
-    )
     checks_raw = _fetch_json(
-        _github_api(pr_ref, "/commits/" + head_sha + "/check-runs?per_page=100")
+        _github_api(pr_ref, "/commits/" + head_sha + "/check-runs?per_page=100"),
+        required=False,
     )
 
     user = pull.get("user", {}) if isinstance(pull.get("user"), dict) else {}
     contributor = _clip(user.get("login"), 80).lower()
     if not re.match(r"^[a-z0-9-]{1,80}$", contributor):
         contributor = "unknown"
-    repo_query = (
-        "https://api.github.com/search/issues?q=repo%3A"
-        + pr_ref["owner"]
-        + "%2F"
-        + pr_ref["name"]
-        + "+is%3Apr+author%3A"
-        + contributor
-        + "+is%3Amerged&per_page=20"
-    )
-    history_raw = _fetch_json(repo_query)
-
     title_terms = _query_terms(_clip(issue.get("title"), 240))
     similar_raw = {"items": []}
     if len(title_terms) > 0:
         similar_raw = _fetch_json(
             "https://api.github.com/search/issues?q=is%3Apr+"
             + title_terms
-            + "&per_page=10"
+            + "&per_page=10",
+            required=False,
         )
 
     files = []
-    for item in files_raw if isinstance(files_raw, list) else []:
+    for item in files_raw[:40] if isinstance(files_raw, list) else []:
         if not isinstance(item, dict):
             continue
         files.append(
@@ -543,50 +524,7 @@ def _collect_github_evidence(issue_url: str, pr_url: str) -> dict:
                 "status": _clip(item.get("status"), 40),
                 "additions": int(item.get("additions", 0)),
                 "deletions": int(item.get("deletions", 0)),
-                "patch": _clip(item.get("patch"), 5000),
-            }
-        )
-
-    commits = []
-    for item in commits_raw if isinstance(commits_raw, list) else []:
-        if not isinstance(item, dict):
-            continue
-        commit = item.get("commit", {}) if isinstance(item.get("commit"), dict) else {}
-        author = item.get("author", {}) if isinstance(item.get("author"), dict) else {}
-        verification = (
-            commit.get("verification", {})
-            if isinstance(commit.get("verification"), dict)
-            else {}
-        )
-        commits.append(
-            {
-                "sha": _clip(item.get("sha"), 40),
-                "message": _clip(commit.get("message"), 500),
-                "author": _clip(author.get("login"), 80),
-                "verified": bool(verification.get("verified", False)),
-            }
-        )
-
-    discussion = []
-    for item in comments_raw if isinstance(comments_raw, list) else []:
-        if not isinstance(item, dict):
-            continue
-        commenter = item.get("user", {}) if isinstance(item.get("user"), dict) else {}
-        discussion.append(
-            {
-                "author": _clip(commenter.get("login"), 80),
-                "body": _clip(item.get("body"), 1800),
-            }
-        )
-    for item in reviews_raw if isinstance(reviews_raw, list) else []:
-        if not isinstance(item, dict):
-            continue
-        reviewer = item.get("user", {}) if isinstance(item.get("user"), dict) else {}
-        discussion.append(
-            {
-                "author": _clip(reviewer.get("login"), 80),
-                "state": _clip(item.get("state"), 40),
-                "body": _clip(item.get("body"), 1800),
+                "patch": _clip(item.get("patch"), 1600),
             }
         )
 
@@ -607,23 +545,6 @@ def _collect_github_evidence(issue_url: str, pr_url: str) -> dict:
                 "conclusion": _clip(item.get("conclusion"), 40),
             }
         )
-
-    history_items = (
-        history_raw.get("items", [])
-        if isinstance(history_raw, dict)
-        and isinstance(history_raw.get("items"), list)
-        else []
-    )
-    history = []
-    for item in history_items[:20]:
-        if isinstance(item, dict):
-            history.append(
-                {
-                    "title": _clip(item.get("title"), 240),
-                    "url": _clip(item.get("html_url"), 400),
-                    "state": _clip(item.get("state"), 30),
-                }
-            )
 
     similar_items = (
         similar_raw.get("items", [])
@@ -675,10 +596,7 @@ def _collect_github_evidence(issue_url: str, pr_url: str) -> dict:
             "contributor": contributor,
         },
         "files": files,
-        "commits": commits,
         "checks": checks,
-        "discussion": discussion[:100],
-        "contributor_history": history,
         "similar_work": similar,
     }
 
@@ -817,22 +735,27 @@ def _result_message(result: object) -> str:
     return str(result)
 
 
-def _leader_error_agrees(leaders_res: object, leader_fn) -> bool:
-    leader_message = _result_message(leaders_res)
-    try:
-        leader_fn()
-        return False
-    except gl.vm.UserError as error:
-        validator_message = _result_message(error)
-        if validator_message.startswith(ERROR_EXPECTED) or validator_message.startswith(
-            ERROR_EXTERNAL
-        ):
-            return validator_message == leader_message
-        return validator_message.startswith(
-            ERROR_TRANSIENT
-        ) and leader_message.startswith(ERROR_TRANSIENT)
-    except Exception:
-        return False
+def _validator_prompt(evidence: dict, proposed: dict) -> str:
+    return """
+You are a Merge Court validator checking another validator's proposed ruling.
+The proposal is not trusted. Independently inspect the GitHub evidence and
+decide whether the proposal is a reasonable, internally consistent conclusion.
+
+Approve only when:
+- the verdict follows from the issue, pull request, changed files, and CI;
+- the payout matches the verdict (FULL=10000, REJECT/DUPLICATE=0);
+- the reason code and duplicate URL agree with the verdict;
+- the scores are plausible for the evidence and all are between 0 and 100.
+
+Do not require identical prose or identical scores. Reject an obviously wrong,
+unsupported, malformed, or contradictory proposal. Return JSON only:
+{"approve": true or false}
+
+Live GitHub evidence:
+""" + json.dumps(evidence, sort_keys=True) + """
+
+Proposed normalized ruling:
+""" + json.dumps(proposed, sort_keys=True)
 
 
 def _run_review(
@@ -851,37 +774,42 @@ def _run_review(
 
     def validator_fn(leaders_res: gl.vm.Result) -> bool:
         if not isinstance(leaders_res, gl.vm.Return):
-            return _leader_error_agrees(leaders_res, leader_fn)
+            return False
         proposed = leaders_res.calldata
         if not isinstance(proposed, dict):
             return False
         try:
-            own = leader_fn()
-            if proposed.get("verdict") != own["verdict"]:
+            evidence = _collect_github_evidence(issue_url, pr_url)
+            stable = evidence["stable"]
+            digest_input = json.dumps(stable, sort_keys=True).encode("utf-8")
+            expected_digest = hashlib.sha256(digest_input).hexdigest()
+            if proposed.get("evidence_digest") != expected_digest:
                 return False
-            if int(proposed.get("payout_bps", -1)) != int(own["payout_bps"]):
+            if proposed.get("contributor") != stable["contributor"]:
                 return False
-            if proposed.get("reason_code") != own["reason_code"]:
+            verdict = str(proposed.get("verdict", "")).upper()
+            if verdict not in VERDICTS:
                 return False
-            if proposed.get("evidence_digest") != own["evidence_digest"]:
+            payout = int(proposed.get("payout_bps", -1))
+            if verdict == "FULL" and payout != 10000:
                 return False
-            if proposed.get("contributor") != own["contributor"]:
+            if verdict in ("REJECT", "DUPLICATE") and payout != 0:
                 return False
-            if (len(str(proposed.get("duplicate_of", ""))) > 0) != (
-                len(own["duplicate_of"]) > 0
-            ):
+            reason = str(proposed.get("reason_code", "")).upper()
+            if reason not in REASON_CODES:
                 return False
-            for field in (
-                "confidence",
-                "issue_fit",
-                "code_quality",
-                "tests",
-                "originality",
-                "engagement",
-            ):
-                if abs(int(proposed.get(field, -100)) - int(own[field])) > 20:
+            duplicate_of = str(proposed.get("duplicate_of", ""))
+            if (verdict == "DUPLICATE") != (len(duplicate_of) > 0):
+                return False
+            for field in ("confidence", "issue_fit", "code_quality", "tests", "originality", "engagement"):
+                value = int(proposed.get(field, -1))
+                if value < 0 or value > 100:
                     return False
-            return True
+            approval = gl.nondet.exec_prompt(
+                _validator_prompt(evidence, proposed),
+                response_format="json",
+            )
+            return isinstance(approval, dict) and approval.get("approve") is True
         except Exception:
             return False
 

@@ -89,10 +89,10 @@ try {
   });
 
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("heading", { name: "Sign in with email" }).waitFor();
-  await inspect(page, "email sign in dialog");
+  await page.getByRole("heading", { name: "Sign in with GitHub" }).waitFor();
+  await inspect(page, "GitHub sign in dialog");
   await page.screenshot({
-    path: resolve(artifacts, "email-dialog.png"),
+    path: resolve(artifacts, "github-dialog.png"),
     fullPage: true,
   });
   await desktop.close();
@@ -121,7 +121,7 @@ try {
   await mobile.close();
 
   assert(errors.length === 0, `Browser errors: ${errors.join(" | ")}`);
-  console.log("Visual checks passed for desktop, mobile, both themes, live evidence, and email sign in.");
+  console.log("Visual checks passed for desktop, mobile, both themes, live evidence, and GitHub sign in.");
 } finally {
   await browser.close();
 }

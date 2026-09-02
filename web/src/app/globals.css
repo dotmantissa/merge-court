@@ -708,6 +708,54 @@ h3 {
   border-color: var(--border-strong);
 }
 
+.status-badge.status-dispatching,
+.status-badge.status-retrying {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+
+.account-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
+.review-failure {
+  align-items: center;
+  gap: 14px;
+}
+
+.review-failure > div {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+}
+
+.review-failure > div span,
+.review-failure > div small {
+  color: var(--muted);
+}
+
+.review-failure > button {
+  flex: 0 0 auto;
+}
+
+.sign-out-dialog {
+  width: min(calc(100% - 32px), 460px);
+}
+
+.dialog-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.dialog-actions .button {
+  width: 100%;
+}
+
 .case-amount span,
 .case-amount small {
   display: block;
@@ -2383,6 +2431,10 @@ textarea::placeholder {
 
   .case-heading {
     padding-bottom: 24px;
+  }
+
+  .dialog-actions {
+    grid-template-columns: 1fr;
   }
 
   .case-heading h1 {

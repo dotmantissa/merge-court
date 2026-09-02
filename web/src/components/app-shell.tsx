@@ -10,12 +10,16 @@ import {
   Scale,
 } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { BrandMark } from "@/components/brand-mark";
 import { useSignInDialog } from "@/components/sign-in-dialog";
+import { SignOutDialog } from "@/components/sign-out-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { useCourtApi } from "@/lib/client-api";
+import type { GitHubProfile } from "@/lib/types";
 
 const nav = [
   { href: "/", label: "Docket", icon: Gavel },
@@ -30,8 +34,51 @@ function isCurrent(pathname: string, href: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { ready, authenticated, user, logout } = usePrivy();
+  const api = useCourtApi();
+  const [profileState, setProfileState] = useState<{
+    userId: string;
+    profile: GitHubProfile;
+  } | null>(null);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const { openSignIn } = useSignInDialog();
-  const email = user?.email?.address;
+  useEffect(() => {
+    if (!ready || !authenticated) return;
+    let active = true;
+    api<{ user: { github: GitHubProfile | null } }>("/api/auth/me", undefined, true)
+      .then((result) => {
+        if (active && user && result.user.github) {
+          setProfileState({ userId: user.id, profile: result.user.github });
+        } else if (active) {
+          setProfileState(null);
+        }
+      })
+      .catch(() => {
+        if (active) setProfileState(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, authenticated, ready, user]);
+  const githubProfile =
+    profileState && profileState.userId === user?.id ? profileState.profile : null;
+  const accountName = githubProfile?.login ?? user?.github?.username ?? "GitHub account";
+
+  async function confirmSignOut() {
+    setSigningOut(true);
+    setSignOutError("");
+    try {
+      await logout();
+      setSignOutOpen(false);
+    } catch (error) {
+      setSignOutError(
+        error instanceof Error ? error.message : "Sign out failed",
+      );
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="app-frame">
@@ -73,11 +120,25 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 className="account-button"
                 type="button"
-                onClick={() => logout()}
+                onClick={() => {
+                  setSignOutError("");
+                  setSignOutOpen(true);
+                }}
                 title="Sign out"
               >
-                <span className="account-dot">{email?.slice(0, 1).toUpperCase()}</span>
-                <span className="account-email">{email}</span>
+                {authenticated && githubProfile?.avatarUrl ? (
+                  <Image
+                    className="account-avatar"
+                    src={githubProfile.avatarUrl}
+                    alt=""
+                    width={26}
+                    height={26}
+                    unoptimized
+                  />
+                ) : (
+                  <span className="account-dot">{accountName.slice(0, 1).toUpperCase()}</span>
+                )}
+                <span className="account-email">{accountName}</span>
                 <LogOut size={16} />
               </button>
             ) : (
@@ -122,6 +183,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           );
         })}
       </nav>
+      <SignOutDialog
+        open={signOutOpen}
+        accountName={accountName}
+        busy={signingOut}
+        error={signOutError}
+        onCancel={() => {
+          if (!signingOut) setSignOutOpen(false);
+        }}
+        onConfirm={() => void confirmSignOut()}
+      />
     </div>
   );
 }

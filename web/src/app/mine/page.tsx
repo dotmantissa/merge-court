@@ -63,13 +63,10 @@ export default function MyCasesPage() {
           </span>
           <p className="eyebrow">Private casebook</p>
           <h1>Your filings live here</h1>
-          <p>
-            Sign in with the email you used to file. No wallet archaeology
-            required.
-          </p>
+          <p>Sign in with GitHub to view your filings and appeals.</p>
           <button className="button button-primary" onClick={openSignIn}>
             <LogIn size={18} />
-            Sign in with email
+            Sign in with GitHub
           </button>
         </div>
       </div>
@@ -83,8 +80,8 @@ export default function MyCasesPage() {
           <p className="eyebrow">Private casebook</p>
           <h1>My cases</h1>
           <p className="page-intro">
-            Signed in as {user?.email?.address}. These are your filings and
-            appeals.
+            Signed in as {user?.github?.username ?? "your GitHub account"}.
+            These are your filings and appeals.
           </p>
         </div>
         <Link className="button button-primary" href="/file">

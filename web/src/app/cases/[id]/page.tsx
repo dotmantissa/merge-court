@@ -14,6 +14,7 @@ import {
   GitPullRequest,
   LoaderCircle,
   RefreshCw,
+  RotateCcw,
   Scale,
   ShieldCheck,
   X,
@@ -118,6 +119,8 @@ export default function CasePage() {
   const [appealReason, setAppealReason] = useState("");
   const [appealing, setAppealing] = useState(false);
   const [appealError, setAppealError] = useState("");
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState("");
   const [copied, setCopied] = useState("");
 
   const load = useCallback(async () => {
@@ -146,7 +149,7 @@ export default function CasePage() {
   useEffect(() => {
     if (
       !courtCase ||
-      !["submitting", "filing", "filed", "reviewing", "appealed"].includes(
+      !["submitting", "filing", "filed", "dispatching", "retrying", "reviewing", "appealed"].includes(
         courtCase.status,
       )
     ) {
@@ -167,6 +170,32 @@ export default function CasePage() {
       return;
     }
     setAppealOpen(true);
+  }
+
+  async function retryReview() {
+    if (!ready || !authenticated) {
+      openSignIn();
+      return;
+    }
+    if (!courtCase) return;
+    setRetrying(true);
+    setRetryError("");
+    try {
+      const result = await api<{ case: CourtCase }>(
+        `/api/cases/${courtCase.id}/retry`,
+        { method: "POST" },
+        true,
+      );
+      setCourtCase(result.case);
+    } catch (requestError) {
+      setRetryError(
+        requestError instanceof Error
+          ? requestError.message
+          : "The review could not restart",
+      );
+    } finally {
+      setRetrying(false);
+    }
   }
 
   async function submitAppeal(event: FormEvent) {
@@ -229,7 +258,7 @@ export default function CasePage() {
     );
   }
 
-  const isWorking = ["submitting", "filing", "filed", "reviewing"].includes(
+  const isWorking = ["submitting", "filing", "filed", "dispatching", "retrying", "reviewing"].includes(
     courtCase.status,
   );
   const canAppeal = courtCase.status === "ruled" && Boolean(courtCase.verdict);
@@ -266,9 +295,26 @@ export default function CasePage() {
       </section>
 
       {courtCase.error ? (
-        <div className="notice notice-error case-notice">
-          <CircleAlert size={18} />
-          <span>{courtCase.error}</span>
+        <div className="notice notice-error case-notice review-failure">
+          <CircleAlert size={20} />
+          <div>
+            {courtCase.status === "failed" ? (
+              <strong>The review stopped before a ruling</strong>
+            ) : null}
+            <span>{courtCase.error}</span>
+            {retryError ? <small>{retryError}</small> : null}
+          </div>
+          {courtCase.status === "failed" ? (
+            <button
+              className="button button-dark"
+              type="button"
+              onClick={() => void retryReview()}
+              disabled={retrying}
+            >
+              {retrying ? <LoaderCircle className="spin" size={17} /> : <RotateCcw size={17} />}
+              {retrying ? "Restarting review" : "Try the review again"}
+            </button>
+          ) : null}
         </div>
       ) : null}
 

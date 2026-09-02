@@ -30,6 +30,9 @@ async function createSchema() {
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       privy_id TEXT UNIQUE NOT NULL,
       email TEXT NOT NULL,
+      github_login TEXT UNIQUE,
+      github_profile JSONB NOT NULL DEFAULT '{}'::jsonb,
+      github_synced_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
@@ -46,6 +49,7 @@ async function createSchema() {
       chain_case_id BIGINT UNIQUE,
       filing_tx TEXT,
       adjudication_tx TEXT,
+      review_attempts INT NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'queued',
       verdict TEXT,
       payout_bps INT NOT NULL DEFAULT 0,
@@ -84,6 +88,15 @@ async function createSchema() {
       ON cases(status, created_at DESC);
     CREATE INDEX IF NOT EXISTS appeals_case_created_idx
       ON appeals(case_id, created_at DESC);
+
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS github_login TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS github_profile JSONB
+      NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS github_synced_at TIMESTAMPTZ;
+    CREATE UNIQUE INDEX IF NOT EXISTS users_github_login_idx
+      ON users(github_login) WHERE github_login IS NOT NULL;
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS review_attempts INT
+      NOT NULL DEFAULT 0;
   `);
 }
 
@@ -109,6 +122,7 @@ type CaseRow = {
   chain_case_id: string | null;
   filing_tx: string | null;
   adjudication_tx: string | null;
+  review_attempts: number;
   status: string;
   verdict: CourtCase["verdict"];
   payout_bps: number;
@@ -143,6 +157,7 @@ export function mapCase(row: CaseRow): CourtCase {
     chainCaseId: row.chain_case_id ? Number(row.chain_case_id) : null,
     filingTx: row.filing_tx,
     adjudicationTx: row.adjudication_tx,
+    reviewAttempts: row.review_attempts ?? 0,
     status: row.status,
     verdict: row.verdict,
     payoutBps: row.payout_bps,

@@ -273,6 +273,10 @@ def test_adjudicate_full_payout_updates_case_and_reputation(
     assert reputation["full"] == 1
     assert reputation["quality_score"] == 89
 
+    direct_vm.mock_llm(
+        r".*Proposed normalized ruling.*",
+        json.dumps({"approve": True}),
+    )
     assert direct_vm.run_validator() is True
     with direct_vm.expect_revert("awaiting a verdict"):
         court.adjudicate(1)

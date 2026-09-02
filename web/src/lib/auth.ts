@@ -4,22 +4,26 @@ import { PrivyClient } from "@privy-io/node";
 
 import { db, ensureDb } from "@/lib/db";
 import { requiredEnv } from "@/lib/env";
+import { fetchGitHubProfile } from "@/lib/github";
+import type { GitHubProfile } from "@/lib/types";
 
-type PrivyEmailAccount = {
+type PrivyGithubAccount = {
   type?: string;
-  address?: string;
+  username?: string;
+  name?: string;
+  email?: string;
 };
 
 type PrivyUserResponse = {
   id?: string;
-  email?: { address?: string };
-  linked_accounts?: PrivyEmailAccount[];
+  linked_accounts?: PrivyGithubAccount[];
 };
 
 export type AuthUser = {
   id: string;
   privyId: string;
   email: string;
+  github: Awaited<ReturnType<typeof fetchGitHubProfile>>;
 };
 
 let privyClient: PrivyClient | null = null;
@@ -54,14 +58,14 @@ async function fetchPrivyUser(privyId: string): Promise<PrivyUserResponse> {
   return (await response.json()) as PrivyUserResponse;
 }
 
-function emailFromPrivy(user: PrivyUserResponse): string | null {
-  if (typeof user.email?.address === "string") {
-    return user.email.address.toLowerCase();
-  }
+function githubFromPrivy(user: PrivyUserResponse): PrivyGithubAccount | null {
   const account = user.linked_accounts?.find(
-    (item) => item.type === "email" && typeof item.address === "string",
+    (item): item is PrivyGithubAccount =>
+      item.type === "github_oauth" &&
+      typeof (item as PrivyGithubAccount).username === "string" &&
+      Boolean((item as PrivyGithubAccount).username?.trim()),
   );
-  return account?.address?.toLowerCase() ?? null;
+  return account ?? null;
 }
 
 export async function requireUser(request: Request): Promise<AuthUser> {
@@ -80,23 +84,55 @@ export async function requireUser(request: Request): Promise<AuthUser> {
   }
 
   const privyUser = await fetchPrivyUser(privyId);
-  const email = emailFromPrivy(privyUser);
-  if (!email) {
-    throw new Response("An email account is required", { status: 403 });
+  const githubAccount = githubFromPrivy(privyUser);
+  if (!githubAccount?.username) {
+    throw new Response("A linked GitHub account is required", { status: 403 });
   }
-
   await ensureDb();
+  const cached = await db().query<{
+    github_profile: GitHubProfile;
+    github_synced_at: Date | null;
+  }>(
+    "SELECT github_profile, github_synced_at FROM users WHERE privy_id = $1 LIMIT 1",
+    [privyId],
+  );
+  const cachedProfile = cached.rows[0];
+  const cacheIsFresh =
+    githubAccount.username &&
+    cachedProfile?.github_synced_at &&
+    Date.now() - cachedProfile.github_synced_at.getTime() < 15 * 60 * 1000 &&
+    cachedProfile.github_profile?.login === githubAccount.username.toLowerCase();
+  const github = cacheIsFresh
+    ? cachedProfile.github_profile
+    : await fetchGitHubProfile(githubAccount.username);
+  const accountEmail =
+    githubAccount.email?.toLowerCase() ??
+    `${github.login}@users.noreply.github.com`;
+
   const result = await db().query<{ id: string }>(
     `
-      INSERT INTO users (privy_id, email)
-      VALUES ($1, $2)
+      INSERT INTO users (
+        privy_id, email, github_login, github_profile, github_synced_at
+      )
+      VALUES ($1, $2, $3, $4, now())
       ON CONFLICT (privy_id)
-      DO UPDATE SET email = EXCLUDED.email, last_seen_at = now()
+      DO UPDATE SET
+        email = EXCLUDED.email,
+        github_login = COALESCE(EXCLUDED.github_login, users.github_login),
+        github_profile = CASE
+          WHEN EXCLUDED.github_profile = '{}'::jsonb THEN users.github_profile
+          ELSE EXCLUDED.github_profile
+        END,
+        github_synced_at = CASE
+          WHEN EXCLUDED.github_profile = '{}'::jsonb THEN users.github_synced_at
+          ELSE now()
+        END,
+        last_seen_at = now()
       RETURNING id
     `,
-    [privyId, email],
+    [privyId, accountEmail, github.login, JSON.stringify(github)],
   );
-  return { id: result.rows[0].id, privyId, email };
+  return { id: result.rows[0].id, privyId, email: accountEmail, github };
 }
 
 export function authError(error: unknown): Response | null {

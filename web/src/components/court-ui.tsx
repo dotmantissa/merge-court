@@ -20,6 +20,8 @@ const statusLabels: Record<string, string> = {
   filing: "Filing",
   filed: "Filed",
   reviewing: "In review",
+  dispatching: "Starting review",
+  retrying: "Restarting review",
   ruled: "Ruled",
   appealed: "Appealed",
   failed: "Needs attention",

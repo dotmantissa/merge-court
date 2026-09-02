@@ -26,6 +26,7 @@ export type GitHubPreview = {
     changedFiles: number;
     headSha: string;
     updatedAt: string;
+    avatarUrl: string;
   };
   files: Array<{
     filename: string;
@@ -37,6 +38,32 @@ export type GitHubPreview = {
     state: "passing" | "failing" | "pending" | "not reported";
     total: number;
   };
+};
+
+export type GitHubProfile = {
+  login: string;
+  name: string;
+  avatarUrl: string;
+  profileUrl: string;
+  bio: string;
+  company: string;
+  location: string;
+  blog: string;
+  publicRepos: number;
+  followers: number;
+  following: number;
+  accountCreatedAt: string;
+  totalPullRequests: number;
+  mergedPullRequests: number;
+  repositories: Array<{
+    name: string;
+    url: string;
+    language: string;
+    stars: number;
+    forks: number;
+    updatedAt: string;
+  }>;
+  experienceScore: number;
 };
 
 export type CourtCase = {
@@ -51,6 +78,7 @@ export type CourtCase = {
   chainCaseId: number | null;
   filingTx: string | null;
   adjudicationTx: string | null;
+  reviewAttempts: number;
   status: string;
   verdict: Verdict | null;
   payoutBps: number;
@@ -73,4 +101,3 @@ export type CourtCase = {
   createdAt: string;
   updatedAt: string;
 };
-

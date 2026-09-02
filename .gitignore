@@ -14,4 +14,4 @@ artifacts/
 coverage/
 deploy/addresses.local.json
 .vercel/
-
+.task-checklist.md

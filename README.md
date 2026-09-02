@@ -10,7 +10,7 @@ The product is deliberately small. It is not another bounty marketplace. A bount
 
 1. A contributor or maintainer enters a public GitHub issue and pull request.
 
-2. The web app fetches the current titles, authors, changed files, commit details, discussion, and CI state.
+2. The web app fetches the current titles, authors, changed files, and CI state.
 
 3. The server files the case through its GenLayer relayer. The user never sees a wallet prompt and never signs a transaction.
 
@@ -26,7 +26,7 @@ There is no sample docket and no seeded case. If the court is empty, it is genui
 
 `contracts/MergeCourt.py` owns every ruling and contributor reputation update. Neon stores a fast index for the web app, but it cannot invent or alter a verdict.
 
-The contract uses a pinned GenVM runner. Its reviewer gathers live issue, pull request, file, commit, check, discussion, contributor, and similar work evidence. The validator independently repeats the review and compares the decision, payout, reason, evidence digest, duplicate result, contributor, and score ranges.
+The contract uses a pinned GenVM runner. Its reviewer gathers live issue, pull request, changed-file, CI, contributor, and similar-work evidence. The validator independently repeats the review and compares the decision, payout, reason, evidence digest, duplicate result, contributor, and score ranges.
 
 That comparison is the important bit. Five eloquent essays are not a payout decision. A stable verdict is.
 
@@ -36,13 +36,13 @@ The contract exposes nine public methods. The direct test suite covers every one
 
 The public docket is the first screen. It is built for scanning active reviews and settled rulings, not for selling the idea of a court.
 
-The filing desk fetches GitHub evidence before a case can be opened. The personal casebook uses verified Privy email sessions. The ruling page shows the validator scores, findings, evidence facts, chain transactions, and appeal action.
+The filing desk fetches GitHub evidence before a case can be opened. The personal casebook uses mandatory Privy GitHub OAuth sessions and enriches accounts with their public profile, repository history, pull request counts, and an experience score. The ruling page shows the validator scores, findings, evidence facts, chain transactions, and appeal action.
 
 The interface uses `#ffd60a`, `#ffffff`, and `#0b1215` in both light and dark modes. The balance mark appears in the header and browser tab.
 
 ## Architecture
 
-`web` contains the Next.js application, API routes, Privy email authentication, GitHub client, Neon index, and sponsored GenLayer relayer.
+`web` contains the Next.js application, API routes, Privy GitHub authentication, GitHub client, Neon index, and sponsored GenLayer relayer.
 
 `contracts` contains the Intelligent Contract.
 
@@ -50,7 +50,7 @@ The interface uses `#ffd60a`, `#ffffff`, and `#0b1215` in both light and dark mo
 
 `deploy` contains the Studio deployment and read only verification commands.
 
-The browser sends protected requests with a Privy access token. The API verifies that token with Privy, requires a linked email account, and creates the local user record. Contract writes are signed by the server relayer. A user account never needs a wallet.
+The browser sends protected requests with a Privy access token. The API verifies that token with Privy, requires a linked GitHub account, syncs the public profile and contribution history, and creates the local user record. Contract writes are signed by the server relayer. A user account never needs a wallet.
 
 ## Local setup
 
@@ -121,7 +121,7 @@ npm run test:visual
 cd ..
 ```
 
-The visual check covers desktop, mobile, light mode, dark mode, the live GitHub evidence preview, the email dialog, horizontal overflow, and clipped controls.
+The visual check covers desktop, mobile, light mode, dark mode, the live GitHub evidence preview, the GitHub sign-in dialog, horizontal overflow, and clipped controls.
 
 Verify the deployed contract without writing a case:
 

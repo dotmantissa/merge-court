@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { GitHubPreview } from "@/lib/types";
+import type { GitHubPreview, GitHubProfile } from "@/lib/types";
 
 type GitHubRef = {
   owner: string;
@@ -36,7 +36,7 @@ function parse(url: string, kind: "issue" | "pull"): GitHubRef {
   };
 }
 
-async function githubJson<T>(path: string): Promise<T> {
+async function githubJson<T>(path: string, required = true): Promise<T> {
   const token = process.env.GITHUB_TOKEN?.trim();
   const response = await fetch(`https://api.github.com${path}`, {
     headers: {
@@ -48,15 +48,106 @@ async function githubJson<T>(path: string): Promise<T> {
     next: { revalidate: 30 },
   });
   if (response.status === 404) {
+    if (!required) return {} as T;
     throw new GitHubInputError("GitHub could not find that public record");
   }
   if (response.status === 403 || response.status === 429) {
+    if (!required) return {} as T;
     throw new Error("GitHub is busy right now. Try again in a moment.");
   }
   if (!response.ok) {
+    if (!required) return {} as T;
     throw new Error(`GitHub request failed with status ${response.status}`);
   }
   return (await response.json()) as T;
+}
+
+function number(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function scoreGitHubExperience(input: {
+  accountCreatedAt: string;
+  publicRepos: number;
+  followers: number;
+  totalPullRequests: number;
+  mergedPullRequests: number;
+  repositories: Array<{ stars: number; forks: number }>;
+}) {
+  const accountAgeYears = Math.max(
+    0,
+    (Date.now() - Date.parse(input.accountCreatedAt)) / (365.25 * 86400000),
+  );
+  const stars = input.repositories.reduce((total, repo) => total + repo.stars, 0);
+  const forks = input.repositories.reduce((total, repo) => total + repo.forks, 0);
+  const score =
+    Math.min(15, accountAgeYears * 2) +
+    Math.min(20, Math.sqrt(input.publicRepos) * 2.5) +
+    Math.min(15, Math.log10(input.followers + 1) * 6) +
+    Math.min(25, Math.sqrt(input.totalPullRequests) * 2.5) +
+    Math.min(15, Math.sqrt(input.mergedPullRequests) * 3) +
+    Math.min(10, Math.log10(stars + forks + 1) * 3);
+  return Math.round(Math.max(0, Math.min(100, score)));
+}
+
+export async function fetchGitHubProfile(username: string): Promise<GitHubProfile> {
+  const login = username.trim();
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) {
+    throw new GitHubInputError("Your linked GitHub account is invalid");
+  }
+  const [profile, repositories, pullRequests, mergedPullRequests] =
+    await Promise.all([
+      githubJson<Record<string, unknown>>(`/users/${encodeURIComponent(login)}`),
+      githubJson<Array<Record<string, unknown>>>(
+        `/users/${encodeURIComponent(login)}/repos?per_page=100&sort=pushed`,
+        false,
+      ),
+      githubJson<{ total_count?: number }>(
+        `/search/issues?q=author%3A${encodeURIComponent(login)}+is%3Apr&per_page=1`,
+        false,
+      ),
+      githubJson<{ total_count?: number }>(
+        `/search/issues?q=author%3A${encodeURIComponent(login)}+is%3Apr+is%3Amerged&per_page=1`,
+        false,
+      ),
+    ]);
+  const repos = Array.isArray(repositories) ? repositories : [];
+  const accountCreatedAt = text(profile.created_at, 40);
+  const mappedRepos = repos.slice(0, 100).map((repo) => ({
+    name: text(repo.name, 120),
+    url: text(repo.html_url, 400),
+    language: text(repo.language, 80),
+    stars: number(repo.stargazers_count),
+    forks: number(repo.forks_count),
+    updatedAt: text(repo.pushed_at, 40),
+  }));
+  const totalPullRequests = number(pullRequests.total_count);
+  const mergedCount = number(mergedPullRequests.total_count);
+  return {
+    login: text(profile.login, 80).toLowerCase(),
+    name: text(profile.name, 160),
+    avatarUrl: text(profile.avatar_url, 500),
+    profileUrl: text(profile.html_url, 500),
+    bio: text(profile.bio, 1000),
+    company: text(profile.company, 200),
+    location: text(profile.location, 200),
+    blog: text(profile.blog, 500),
+    publicRepos: number(profile.public_repos),
+    followers: number(profile.followers),
+    following: number(profile.following),
+    accountCreatedAt,
+    totalPullRequests,
+    mergedPullRequests: mergedCount,
+    repositories: mappedRepos,
+    experienceScore: scoreGitHubExperience({
+      accountCreatedAt,
+      publicRepos: number(profile.public_repos),
+      followers: number(profile.followers),
+      totalPullRequests,
+      mergedPullRequests: mergedCount,
+      repositories: mappedRepos,
+    }),
+  };
 }
 
 function text(value: unknown, limit: number): string {
@@ -102,6 +193,7 @@ export async function fetchGitHubPreview(
   const checks = headSha
     ? await githubJson<{ check_runs?: Array<Record<string, unknown>> }>(
         `${base}/commits/${headSha}/check-runs?per_page=100`,
+        false,
       )
     : { check_runs: [] };
   const runs = Array.isArray(checks.check_runs) ? checks.check_runs : [];
@@ -137,6 +229,7 @@ export async function fetchGitHubPreview(
       state: text(pull.state, 30),
       url: pullRef.url,
       author: text(pullUser.login, 80),
+      avatarUrl: text(pullUser.avatar_url, 500),
       draft: pull.draft === true,
       merged: pull.merged === true,
       additions: Number(pull.additions ?? 0),
@@ -169,4 +262,3 @@ export function normalizeGitHubPair(issueUrl: string, prUrl: string) {
     repo: `${issue.owner}/${issue.repo}`,
   };
 }
-
