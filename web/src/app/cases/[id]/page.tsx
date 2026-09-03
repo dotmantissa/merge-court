@@ -274,6 +274,7 @@ export default function CasePage() {
     courtCase.status,
   );
   const canAppeal = courtCase.status === "ruled" && Boolean(courtCase.verdict);
+  const appealFailed = courtCase.appealStatus === "failed";
 
   return (
     <div className="page-wrap case-page page-enter">
@@ -585,11 +586,15 @@ export default function CasePage() {
                 <h2>
                   {courtCase.status === "appealed"
                     ? "Appeal submitted"
+                    : appealFailed
+                      ? "Appeal did not change the ruling"
                     : "Disagree with the ruling?"}
                 </h2>
                 <p>
                   {courtCase.status === "appealed"
                     ? "A larger validator group is taking another look."
+                    : appealFailed
+                      ? "The original ruling is back on the docket. You can submit another appeal while the appeal window remains open."
                     : "Point to the evidence that was missed. A bond applies and is handled for you."}
                 </p>
               </div>
@@ -635,17 +640,18 @@ export default function CasePage() {
           <p className="eyebrow">Optimistic Democracy</p>
           <h2 id="appeal-title">Ask for another look</h2>
           <p className="dialog-copy">
-            Be precise. Strong appeals point to evidence, not the volume of the
-            complaint.
+            Your note is stored with the appeal record. GenLayer reruns the
+            original ruling against its submitted GitHub evidence; this note is
+            not validator input.
           </p>
           <form className="dialog-form" onSubmit={submitAppeal}>
-            <label htmlFor="appeal-reason">What did the ruling miss?</label>
+            <label htmlFor="appeal-reason">Appeal record note</label>
             <textarea
               id="appeal-reason"
               rows={6}
               minLength={20}
               maxLength={1200}
-              placeholder="Explain the disputed evidence and why it changes the result."
+              placeholder="Record the evidence you believe was misunderstood."
               value={appealReason}
               onChange={(event) => setAppealReason(event.target.value)}
               required

@@ -2,7 +2,13 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { db, ensureDb, getCaseById, mapCase } from "@/lib/db";
+import {
+  db,
+  ensureDb,
+  getCaseById,
+  getLatestAppeal,
+  mapCase,
+} from "@/lib/db";
 import {
   appealTransaction,
   readCourt,
@@ -12,6 +18,8 @@ import {
 } from "@/lib/chain";
 import type { AuthUser } from "@/lib/auth";
 import {
+  appealFailureMessage,
+  appealResolution,
   isDecidedReviewTransaction,
   reviewFailureMessage,
   type ReviewTransaction,
@@ -383,6 +391,46 @@ export async function syncCourtCase(id: string): Promise<CourtCase | null> {
       await startReview(id, local.chainCaseId);
       local = (await getCaseById(id)) ?? local;
     }
+    if (local.chainCaseId && local.status === "appealed") {
+      const appeal = await getLatestAppeal(id);
+      if (appeal) {
+        if (appeal.status === "submitted") {
+          await db().query(
+            "UPDATE appeals SET status = 'processing' WHERE id = $1 AND status = 'submitted'",
+            [appeal.id],
+          );
+        }
+        const transaction = (await transactionState(
+          appeal.appealTx as `0x${string}`,
+        )) as ReviewTransaction;
+        const resolution = appealResolution(transaction);
+        if (resolution !== "pending") {
+          const chain = await readCourt<ChainCase>("get_case", [
+            local.chainCaseId,
+          ]);
+          if (chain.exists && chain.verdict) {
+            await db().query(
+              "UPDATE appeals SET status = $2 WHERE id = $1",
+              [appeal.id, resolution === "succeeded" ? "completed" : "failed"],
+            );
+            await saveRuling(id, chain);
+          } else {
+            const message =
+              resolution === "failed"
+                ? appealFailureMessage(transaction)
+                : "The appeal finished without a ruling. The case is ready to retry.";
+            await db().query(
+              "UPDATE appeals SET status = 'failed' WHERE id = $1",
+              [appeal.id],
+            );
+            await db().query(
+              "UPDATE cases SET status = 'failed', error = $2, updated_at = now() WHERE id = $1",
+              [id, message],
+            );
+          }
+        }
+      }
+    }
     if (local.chainCaseId && local.adjudicationTx && local.status === "reviewing") {
       const review = (await transactionState(
         local.adjudicationTx as `0x${string}`,
@@ -396,7 +444,7 @@ export async function syncCourtCase(id: string): Promise<CourtCase | null> {
           review.statusName === "UNDETERMINED"
         ) {
           await db().query(
-            "UPDATE cases SET status = 'failed', error = $2, updated_at = now() WHERE id = $1 AND status IN ('reviewing', 'appealed')",
+            "UPDATE cases SET status = 'failed', error = $2, updated_at = now() WHERE id = $1 AND status = 'reviewing'",
             [id, reviewFailureMessage(review)],
           );
         } else {

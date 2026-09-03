@@ -17,10 +17,18 @@ export type ReviewTransaction = {
 };
 
 const statusByNumber: Record<string, string> = {
+  "0": "UNINITIALIZED",
+  "1": "PENDING",
+  "2": "PROPOSING",
+  "3": "COMMITTING",
+  "4": "REVEALING",
   "5": "ACCEPTED",
   "6": "UNDETERMINED",
   "7": "FINALIZED",
   "8": "CANCELED",
+  "9": "APPEAL_REVEALING",
+  "10": "APPEAL_COMMITTING",
+  "11": "READY_TO_FINALIZE",
   "12": "VALIDATORS_TIMEOUT",
   "13": "LEADER_TIMEOUT",
 };
@@ -73,6 +81,37 @@ export function isDecidedReviewTransaction(
   transaction: ReviewTransaction,
 ): boolean {
   return decidedStatuses.has(transactionStatus(transaction));
+}
+
+export type AppealResolution = "pending" | "succeeded" | "failed";
+
+export function appealResolution(
+  transaction: ReviewTransaction,
+): AppealResolution {
+  if (!isDecidedReviewTransaction(transaction)) return "pending";
+  if (
+    transaction.txExecutionResultName === "FINISHED_WITH_ERROR" ||
+    ["CANCELED", "UNDETERMINED", "VALIDATORS_TIMEOUT", "LEADER_TIMEOUT"].includes(
+      transactionStatus(transaction),
+    )
+  ) {
+    return "failed";
+  }
+  return "succeeded";
+}
+
+export function appealFailureMessage(transaction: ReviewTransaction): string {
+  const status = transactionStatus(transaction);
+  if (transaction.txExecutionResultName === "FINISHED_WITH_ERROR") {
+    return "The appeal transaction failed before the ruling could be refreshed.";
+  }
+  if (status === "VALIDATORS_TIMEOUT" || status === "LEADER_TIMEOUT") {
+    return "The appeal validator round timed out. The original ruling remains in effect.";
+  }
+  if (status === "CANCELED" || status === "UNDETERMINED") {
+    return "The appeal validator round ended without a new ruling. The original ruling remains in effect.";
+  }
+  return "The appeal finished without refreshing the ruling. The original ruling remains in effect.";
 }
 
 export function reviewFailureMessage(transaction: ReviewTransaction): string {

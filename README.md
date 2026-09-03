@@ -36,7 +36,7 @@ The contract exposes nine public methods. The direct test suite covers every one
 
 The public docket is the first screen. It is built for scanning active reviews and settled rulings, not for selling the idea of a court.
 
-The filing desk fetches GitHub evidence before a case can be opened. The personal casebook uses mandatory Privy GitHub OAuth sessions and enriches accounts with their public profile, repository history, pull request counts, and an experience score. The ruling page shows the validator scores, findings, evidence facts, chain transactions, and appeal action.
+The filing desk fetches GitHub evidence before a case can be opened. The personal casebook uses mandatory Privy GitHub OAuth sessions and enriches accounts with their public profile, repository history, pull request counts, and an experience score. The ruling page shows the validator scores, findings, evidence facts, chain transactions, and appeal action. Appeal notes are stored with the off-chain appeal record for context; they are not passed to validators, who rerun the ruling against the original on-chain case evidence.
 
 The interface uses `#ffd60a`, `#ffffff`, and `#0b1215` in both light and dark modes. The balance mark appears in the header and browser tab.
 

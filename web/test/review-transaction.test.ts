@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  appealFailureMessage,
+  appealResolution,
   isDecidedReviewTransaction,
   reviewFailureMessage,
 } from "../src/lib/review-transaction.ts";
@@ -54,5 +56,30 @@ test("reports timeout and execution failures", () => {
       txExecutionResultName: "FINISHED_WITH_ERROR",
     }),
     /stopped before a ruling/,
+  );
+});
+
+test("tracks an appeal from processing through success or failure", () => {
+  assert.equal(
+    appealResolution({ statusName: "APPEAL_COMMITTING" }),
+    "pending",
+  );
+  assert.equal(
+    appealResolution({
+      statusName: "FINALIZED",
+      txExecutionResultName: "FINISHED_WITH_RETURN",
+    }),
+    "succeeded",
+  );
+  assert.equal(
+    appealResolution({
+      statusName: "VALIDATORS_TIMEOUT",
+      txExecutionResultName: "FINISHED_WITH_RETURN",
+    }),
+    "failed",
+  );
+  assert.match(
+    appealFailureMessage({ statusName: "VALIDATORS_TIMEOUT" }),
+    /original ruling remains in effect/,
   );
 });

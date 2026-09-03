@@ -7,6 +7,7 @@ import type {
   CourtCase,
   GitHubPreview,
   GitHubProfile,
+  AppealStatus,
 } from "@/lib/types";
 import { scoreCaseQuality, scoreContributor } from "@/lib/scoring";
 
@@ -132,6 +133,7 @@ type CaseRow = {
   chain_case_id: string | null;
   filing_tx: string | null;
   adjudication_tx: string | null;
+  latest_appeal_status?: AppealStatus | null;
   review_attempts: number;
   status: string;
   verdict: CourtCase["verdict"];
@@ -167,6 +169,7 @@ export function mapCase(row: CaseRow): CourtCase {
     chainCaseId: row.chain_case_id ? Number(row.chain_case_id) : null,
     filingTx: row.filing_tx,
     adjudicationTx: row.adjudication_tx,
+    appealStatus: row.latest_appeal_status ?? null,
     reviewAttempts: row.review_attempts ?? 0,
     status: row.status,
     verdict: row.verdict,
@@ -195,10 +198,52 @@ export function mapCase(row: CaseRow): CourtCase {
 export async function getCaseById(id: string): Promise<CourtCase | null> {
   await ensureDb();
   const result = await db().query<CaseRow>(
-    "SELECT * FROM cases WHERE id = $1 LIMIT 1",
+    `
+      SELECT c.*, latest_appeal.status AS latest_appeal_status
+      FROM cases c
+      LEFT JOIN LATERAL (
+        SELECT status
+        FROM appeals
+        WHERE case_id = c.id
+        ORDER BY created_at DESC
+        LIMIT 1
+      ) latest_appeal ON true
+      WHERE c.id = $1
+      LIMIT 1
+    `,
     [id],
   );
   return result.rows[0] ? mapCase(result.rows[0]) : null;
+}
+
+export type LatestAppeal = {
+  id: string;
+  appealTx: string;
+  status: AppealStatus;
+};
+
+export async function getLatestAppeal(
+  caseId: string,
+): Promise<LatestAppeal | null> {
+  await ensureDb();
+  const result = await db().query<{
+    id: string;
+    appeal_tx: string;
+    status: LatestAppeal["status"];
+  }>(
+    `
+      SELECT id, appeal_tx, status
+      FROM appeals
+      WHERE case_id = $1
+      ORDER BY created_at DESC
+      LIMIT 1
+    `,
+    [caseId],
+  );
+  const row = result.rows[0];
+  return row
+    ? { id: row.id, appealTx: row.appeal_tx, status: row.status }
+    : null;
 }
 
 type ContributorRow = {

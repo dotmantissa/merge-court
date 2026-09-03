@@ -1,5 +1,10 @@
 export type Verdict = "FULL" | "PARTIAL" | "REJECT" | "DUPLICATE";
 export type BountyTier = "TINY" | "STANDARD" | "MAJOR" | "CRITICAL";
+export type AppealStatus =
+  | "submitted"
+  | "processing"
+  | "completed"
+  | "failed";
 
 export type GitHubPreview = {
   repo: string;
@@ -97,6 +102,7 @@ export type CourtCase = {
   chainCaseId: number | null;
   filingTx: string | null;
   adjudicationTx: string | null;
+  appealStatus: AppealStatus | null;
   reviewAttempts: number;
   status: string;
   verdict: Verdict | null;
