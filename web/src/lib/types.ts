@@ -103,6 +103,7 @@ export type CourtCase = {
   filingTx: string | null;
   adjudicationTx: string | null;
   appealStatus: AppealStatus | null;
+  appealError: string | null;
   reviewAttempts: number;
   status: string;
   verdict: Verdict | null;

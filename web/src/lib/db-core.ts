@@ -88,6 +88,7 @@ async function createSchema() {
       bond NUMERIC(78, 0) NOT NULL,
       appeal_tx TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'submitted',
+      error TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
 
@@ -108,6 +109,7 @@ async function createSchema() {
       ON cases(issue_url);
     ALTER TABLE cases ADD COLUMN IF NOT EXISTS review_attempts INT
       NOT NULL DEFAULT 0;
+    ALTER TABLE appeals ADD COLUMN IF NOT EXISTS error TEXT;
   `);
 }
 
@@ -134,6 +136,7 @@ type CaseRow = {
   filing_tx: string | null;
   adjudication_tx: string | null;
   latest_appeal_status?: AppealStatus | null;
+  latest_appeal_error?: string | null;
   review_attempts: number;
   status: string;
   verdict: CourtCase["verdict"];
@@ -170,6 +173,7 @@ export function mapCase(row: CaseRow): CourtCase {
     filingTx: row.filing_tx,
     adjudicationTx: row.adjudication_tx,
     appealStatus: row.latest_appeal_status ?? null,
+    appealError: row.latest_appeal_error ?? null,
     reviewAttempts: row.review_attempts ?? 0,
     status: row.status,
     verdict: row.verdict,
@@ -199,10 +203,13 @@ export async function getCaseById(id: string): Promise<CourtCase | null> {
   await ensureDb();
   const result = await db().query<CaseRow>(
     `
-      SELECT c.*, latest_appeal.status AS latest_appeal_status
+      SELECT
+        c.*,
+        latest_appeal.status AS latest_appeal_status,
+        latest_appeal.error AS latest_appeal_error
       FROM cases c
       LEFT JOIN LATERAL (
-        SELECT status
+        SELECT status, error
         FROM appeals
         WHERE case_id = c.id
         ORDER BY created_at DESC
@@ -220,6 +227,7 @@ export type LatestAppeal = {
   id: string;
   appealTx: string;
   status: AppealStatus;
+  error: string | null;
 };
 
 export async function getLatestAppeal(
@@ -230,9 +238,10 @@ export async function getLatestAppeal(
     id: string;
     appeal_tx: string;
     status: LatestAppeal["status"];
+    error: string | null;
   }>(
     `
-      SELECT id, appeal_tx, status
+      SELECT id, appeal_tx, status, error
       FROM appeals
       WHERE case_id = $1
       ORDER BY created_at DESC
@@ -242,7 +251,7 @@ export async function getLatestAppeal(
   );
   const row = result.rows[0];
   return row
-    ? { id: row.id, appealTx: row.appeal_tx, status: row.status }
+    ? { id: row.id, appealTx: row.appeal_tx, status: row.status, error: row.error }
     : null;
 }
 

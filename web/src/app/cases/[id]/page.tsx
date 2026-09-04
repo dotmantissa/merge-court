@@ -594,8 +594,9 @@ export default function CasePage() {
                   {courtCase.status === "appealed"
                     ? "A larger validator group is taking another look."
                     : appealFailed
-                      ? "The original ruling is back on the docket. You can submit another appeal while the appeal window remains open."
-                    : "Point to the evidence that was missed. A bond applies and is handled for you."}
+                      ? courtCase.appealError ||
+                        "The original ruling is back on the docket. You can submit another appeal while the appeal window remains open."
+                      : "Point to the evidence that was missed. A bond applies and is handled for you."}
                 </p>
               </div>
               {canAppeal ? (
