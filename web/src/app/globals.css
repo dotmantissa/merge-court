@@ -673,6 +673,68 @@ h3 {
   gap: 16px;
 }
 
+.review-row .review-meta {
+  grid-template-columns: 138px 72px 82px 92px 20px;
+}
+
+.review-metric span,
+.review-metric small {
+  display: block;
+}
+
+.review-metric span {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 13px;
+  font-weight: 730;
+}
+
+.review-metric small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.review-status-passed,
+.review-status-overridden {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 20%, var(--yellow));
+  background: var(--yellow);
+}
+
+.review-status-failed,
+.review-status-action_required {
+  border-color: var(--border-strong);
+}
+
+.review-status-running svg,
+.review-status-queued svg {
+  animation: spin 1.8s linear infinite;
+}
+
+.review-panel {
+  margin-top: 34px;
+}
+
+.review-log-mark {
+  width: 74px;
+  height: 74px;
+  display: grid;
+  grid-template-columns: 1fr;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, var(--yellow));
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--yellow);
+  box-shadow: 7px 7px 0 color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.review-log-mark span {
+  margin-top: -13px;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 9px;
+  font-weight: 800;
+}
+
 .status-badge {
   width: max-content;
   max-width: 138px;
@@ -2607,6 +2669,57 @@ textarea::placeholder {
   border-color: var(--border-strong);
 }
 
+.review-source-links {
+  flex-wrap: wrap;
+}
+
+.review-evidence-facts {
+  margin-top: 18px;
+}
+
+.review-digest {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.review-digest code {
+  display: block;
+  overflow: hidden;
+  margin-top: 5px;
+  font-family: var(--font-geist-mono), monospace;
+  text-overflow: ellipsis;
+}
+
+.review-confidence {
+  color: var(--muted);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 10px;
+}
+
+.review-issue-summary {
+  margin: -10px 0 24px;
+}
+
+.review-findings {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.review-override-notice {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 20px;
+}
+
+.review-override-notice span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .case-summary .eyebrow {
   margin-bottom: 15px;
 }
@@ -2888,7 +3001,7 @@ textarea::placeholder {
   .mobile-nav {
     min-height: 66px;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     position: fixed;
     z-index: 40;
     right: 12px;
@@ -3114,6 +3227,14 @@ textarea::placeholder {
   .case-meta {
     grid-template-columns: 1fr auto 18px;
     gap: 10px;
+  }
+
+  .review-row .review-meta {
+    grid-template-columns: minmax(0, 1fr) auto 18px;
+  }
+
+  .review-row .review-metric {
+    display: none;
   }
 
   .case-amount {

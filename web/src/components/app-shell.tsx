@@ -4,6 +4,7 @@ import { usePrivy } from "@privy-io/react-auth";
 import {
   FolderClock,
   Gavel,
+  GitPullRequest,
   LogIn,
   LogOut,
   Plus,
@@ -25,6 +26,7 @@ import type { GitHubProfile } from "@/lib/types";
 
 const nav = [
   { href: "/", label: "Docket", icon: Gavel },
+  { href: "/reviews", label: "Reviews", icon: GitPullRequest },
   { href: "/file", label: "File a case", icon: Plus },
   { href: "/mine", label: "My cases", icon: FolderClock },
   { href: "/dashboard", label: "Dashboard", icon: UserRound },
