@@ -13,5 +13,6 @@ __pycache__/
 artifacts/
 coverage/
 deploy/addresses.local.json
+deploy/github-app-manifest.local.json
 .vercel/
 .task-checklist.md

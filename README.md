@@ -2,9 +2,14 @@
 
 Open source bounty disputes deserve better than whoever is still awake in Discord.
 
-Merge Court is a GenLayer court for deciding whether a pull request actually solves the issue it claims to solve. It reads the live GitHub record, asks validators to judge the work, records a payout recommendation, and gives the filer a real appeal path.
+Merge Court is a GenLayer court for deciding whether a pull request actually solves the issue it claims to solve. It reads the live GitHub record, asks validators to judge the work, records a public ruling, and gives the filer a real appeal path.
 
-The product is deliberately small. It is not another bounty marketplace. A bounty platform can send an issue, a pull request, a bounty tier, and an amount. Merge Court returns a public ruling that can be used for payout.
+It runs in two modes:
+
+- **GitHub App:** review every non-draft pull request against the open issues it closes, then publish a required check and a sticky pull request comment.
+- **Bounty desk:** accept an issue, a pull request, a bounty tier, and an amount, then return a public payout ruling with an appeal path.
+
+The product is deliberately small. It is not another bounty marketplace.
 
 ## What happens
 
@@ -22,6 +27,14 @@ The product is deliberately small. It is not another bounty marketplace. A bount
 
 There is no sample docket and no seeded case. If the court is empty, it is genuinely empty. The filing preview also comes from GitHub at request time.
 
+## GitHub App
+
+Maintainers can install Merge Court on a public repository and require the `Merge Court: Issue Resolution` check before merge. A ready pull request is reviewed against every open issue linked through GitHub's closing keywords or sidebar. The check passes only when every issue receives `FULL`; `PARTIAL`, `REJECT`, or `DUPLICATE` fails the check. Pull requests without an eligible linked issue receive an explicit successful skip.
+
+Each new head SHA starts a fresh review. The earlier check is neutralized, and the new result is attached to the new head, so an old success cannot authorize new code. The worker also keeps one sticky pull request comment in sync and publishes the ruling at `/reviews/{id}`.
+
+See [docs/github-app.md](docs/github-app.md) for registration, permissions, branch protection, deployment, maintainer overrides, and operational limits.
+
 ## The contract is the judge
 
 `contracts/MergeCourt.py` owns every ruling and contributor reputation update. Neon stores a fast index for the web app, but it cannot invent or alter a verdict.
@@ -30,11 +43,11 @@ The contract uses a pinned GenVM runner. Its reviewer gathers live issue, pull r
 
 That comparison is the important bit. Five eloquent essays are not a payout decision. A stable verdict is.
 
-The contract exposes nine public methods. The direct test suite covers every one of them, including all four verdicts, access rules, bonds, cancellation, duplicate filing, reputation, GitHub failures, and validator disagreement.
+The contract exposes sixteen public methods: ten views and six writes. The direct test suite covers the bounty lifecycle, the per-head issue-resolution path, all four verdicts, access rules, bonds, cancellation, duplicate filing, reputation, GitHub failures, stale heads, and validator disagreement.
 
 ## Product shape
 
-The public docket is the first screen. It is built for scanning active reviews and settled rulings, not for selling the idea of a court.
+The public docket is the first screen. It is built for scanning active reviews and settled rulings, not for selling the idea of a court. GitHub App rulings have their own public log at `/reviews`, separate from bounty cases, and omit installation and repository object identifiers.
 
 The filing desk fetches GitHub evidence before a case can be opened. The personal casebook uses mandatory Privy GitHub OAuth sessions and enriches accounts with their public profile, repository history, pull request counts, and an experience score. The ruling page shows the validator scores, findings, evidence facts, chain transactions, and appeal action. Appeal notes are stored with the off-chain appeal record for context; they are not passed to validators, who rerun the ruling against the original on-chain case evidence.
 
@@ -42,52 +55,44 @@ The interface uses `#ffd60a`, `#ffffff`, and `#0b1215` in both light and dark mo
 
 ## Architecture
 
-`web` contains the Next.js application, API routes, Privy GitHub authentication, GitHub client, Neon index, and sponsored GenLayer relayer.
+`web` contains the Next.js application, API routes, Privy GitHub authentication, GitHub App webhook, Checks API client, PostgreSQL/Neon index, and sponsored GenLayer relayer. `web/src/worker.ts` is a standalone durable worker that claims queued reviews, polls GenLayer, retries transient failures, and publishes results.
 
 `contracts` contains the Intelligent Contract.
 
 `tests/direct` contains the fast contract suite.
 
-`deploy` contains the Studio deployment and read only verification commands.
+`deploy` contains the Studio deployment, read-only verification, and GitHub App manifest tooling.
 
 The browser sends protected requests with a Privy access token. The API verifies that token with Privy, requires a linked GitHub account, syncs the public profile and contribution history, and creates the local user record. Contract writes are signed by the server relayer. A user account never needs a wallet.
 
+GitHub webhooks are signature-verified before a delivery is recorded. The web process only persists the delivery and queues a job; the worker performs slow GitHub and GenLayer work. PostgreSQL row locking lets multiple worker replicas claim jobs safely, and leases keep interrupted jobs recoverable.
+
 ## Local setup
 
-Node 20 or newer and Python 3.12 are expected.
+Node 20 or newer, Python 3.12, and PostgreSQL or Neon are expected.
 
-Install the root tools:
-
-```bash
-npm install
-```
-
-Install the web application:
+Create a Python environment and install the root and web tools:
 
 ```bash
-cd web
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 npm install
-cd ..
+npm --prefix web install
 ```
 
-Create `.env` with `DEPLOYER_KEY`, `STUDIO_RPC`, and `CONTRACT_ADDRESS`.
+Create the environment files from the complete template:
 
-Create `web/.env.local` with these values:
-
-```text
-NEXT_PUBLIC_PRIVY_APP_ID
-PRIVY_APP_SECRET
-SESSION_SECRET
-DATABASE_URL
-GITHUB_TOKEN
-GENLAYER_RPC
-GENLAYER_CONTRACT_ADDRESS
-GENLAYER_RELAYER_KEY
-NEXT_PUBLIC_GENLAYER_CONTRACT_ADDRESS
-NEXT_PUBLIC_GENLAYER_NETWORK
+```bash
+cp .env.example .env
+cp .env.example web/.env.local
 ```
 
-`GITHUB_TOKEN` is optional for light local use. Adding one gives the evidence preview more breathing room under GitHub rate limits.
+For the web application, set `NEXT_PUBLIC_PRIVY_APP_ID`, `PRIVY_APP_SECRET`, `DATABASE_URL`, `GENLAYER_RPC`, `GENLAYER_CONTRACT_ADDRESS`, and `GENLAYER_RELAYER_KEY`. Set `GENLAYER_LEGACY_CONTRACT_ADDRESS` when working with bounty cases recorded against an older court instance.
+
+For GitHub App mode, also set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, and `PUBLIC_APP_URL`. `GITHUB_TOKEN` is optional and only gives the bounty filing preview more room under GitHub's public API rate limits.
+
+`DEPLOYER_KEY`, `STUDIO_RPC`, and `CONTRACT_ADDRESS` are only needed for contract deployment. `NEXT_PUBLIC_PRIVY_APP_ID` must be a real 25-character Privy App ID at runtime; a format-only dummy value is enough for local build verification.
 
 Initialize the database:
 
@@ -103,7 +108,13 @@ Start the app:
 npm run dev
 ```
 
-The local court opens at `http://127.0.0.1:3000`.
+Start the review worker in a second terminal:
+
+```bash
+npm --prefix web run worker
+```
+
+The local court opens at `http://127.0.0.1:3000`. A local GitHub App also needs a public HTTPS tunnel whose URL is used for both `PUBLIC_APP_URL` and the app's webhook URL.
 
 ## Verification
 
@@ -112,6 +123,17 @@ Run the full local suite:
 ```bash
 npm run verify
 ```
+
+For CI or a focused run, use the web commands directly:
+
+```bash
+npm --prefix web run lint
+npm --prefix web run typecheck
+npm --prefix web test
+NEXT_PUBLIC_PRIVY_APP_ID=cl00000000000000000000000 npm --prefix web run build
+```
+
+`.github/workflows/verify.yml` runs the web checks with a format-only Privy ID and runs contract lint and syntax checks with Python 3.12. Contract execution tests additionally require `genlayer-test` to download the pinned GenVM runtime; if that artifact is unavailable, pytest stops during setup before collecting tests.
 
 Run the browser layout and interaction checks while the app is running:
 
@@ -129,11 +151,13 @@ Verify the deployed contract without writing a case:
 npm run verify:studionet
 ```
 
-This compares the local and deployed source hashes, checks the nine method schema, and calls all five view methods.
+This compares the local and deployed source hashes, checks the sixteen-method schema, and exercises all ten view methods.
 
 ## Studio deployment
 
-Merge Court was deployed to GenLayer Studio on August 30, 2026.
+The tracked Studio address in `deploy/addresses.json` predates the GitHub App review methods. Deploy a new instance with `npm run deploy:studionet` before enabling GitHub App reviews. The deployment command records the new address as the current contract and preserves the previous address as the legacy bounty contract.
+
+The original bounty court was deployed to GenLayer Studio on August 30, 2026.
 
 Contract address:
 

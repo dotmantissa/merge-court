@@ -3,7 +3,7 @@ import "server-only";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 
-import { db } from "@/lib/db-core";
+import { db, ensureDb } from "@/lib/db-core";
 import {
   claimNextJob,
   completeJob,
@@ -18,6 +18,8 @@ import {
   processReviewJob,
 } from "@/lib/review-worker";
 
+loadEnvironment();
+
 const pollMilliseconds = numberEnv("WORKER_POLL_MS", 3_000);
 const healthPort = numberEnv("WORKER_HEALTH_PORT", 3001);
 const runOnce = process.env.WORKER_ONCE === "1";
@@ -27,13 +29,29 @@ let lastLoopAt = new Date().toISOString();
 let lastError: string | null = null;
 let processed = 0;
 
-loadEnvironment();
-
-const health = createServer((request, response) => {
+const health = createServer(async (request, response) => {
   if (request.url !== "/healthz" && request.url !== "/readyz") {
     response.writeHead(404, { "content-type": "application/json" });
     response.end(JSON.stringify({ error: "not_found" }));
     return;
+  }
+  if (request.url === "/readyz") {
+    try {
+      await ensureDb();
+      await db().query("SELECT 1");
+    } catch (error) {
+      lastError = errorText(error);
+      response.writeHead(503, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          status: "unavailable",
+          lastLoopAt,
+          processed,
+          lastError,
+        }),
+      );
+      return;
+    }
   }
   response.writeHead(200, { "content-type": "application/json" });
   response.end(

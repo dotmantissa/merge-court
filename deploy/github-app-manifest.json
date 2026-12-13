@@ -1,0 +1,24 @@
+{
+  "name": "Merge Court",
+  "description": "Required issue-resolution checks for pull requests, with GenLayer rulings and a public review log.",
+  "url": "https://merge-court.example.com",
+  "hook_attributes": {
+    "url": "https://merge-court.example.com/api/github/webhook",
+    "active": true
+  },
+  "redirect_url": "https://merge-court.example.com/reviews",
+  "setup_url": "https://merge-court.example.com/reviews",
+  "public": true,
+  "default_permissions": {
+    "checks": "write",
+    "contents": "read",
+    "issues": "write",
+    "metadata": "read",
+    "pull_requests": "read"
+  },
+  "default_events": [
+    "installation",
+    "installation_repositories",
+    "pull_request"
+  ]
+}

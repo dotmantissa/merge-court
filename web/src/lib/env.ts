@@ -85,7 +85,3 @@ export function publicAppUrl(): string {
   return raw;
 }
 
-export function githubAppSlug(): string {
-  return requiredEnv("GITHUB_APP_SLUG");
-}
-

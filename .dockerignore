@@ -1,0 +1,15 @@
+.git
+.github
+.venv
+.pytest_cache
+.next
+**/.next
+**/node_modules
+node_modules
+artifacts
+coverage
+web/.env*
+.env*
+TASKS.md
+AGENT.md
+AGENTS.md
