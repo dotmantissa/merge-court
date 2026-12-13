@@ -108,6 +108,7 @@ class MergeCourt(gl.Contract):
     review_order: DynArray[str]
     review_requests: TreeMap[str, u256]
     review_by_pr_head: TreeMap[str, u256]
+    review_by_head_issues: TreeMap[str, u256]
 
     def __init__(self):
         self.owner = gl.message.sender_address
@@ -145,6 +146,17 @@ class MergeCourt(gl.Contract):
 
     def _review_head_key(self, pr_url: str, head_sha: str) -> str:
         return pr_url + "#" + head_sha
+
+    def _review_issue_key(
+        self,
+        pr_url: str,
+        head_sha: str,
+        canonical_issues: list,
+    ) -> str:
+        digest = hashlib.sha256(
+            json.dumps(canonical_issues, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        return self._review_head_key(pr_url, head_sha) + "#" + digest
 
     def _now(self) -> u256:
         try:
@@ -296,15 +308,17 @@ class MergeCourt(gl.Contract):
         issue_refs = _parse_review_issue_urls(issue_urls, pull)
         if self.review_requests.get(request_ref, u256(0)) > u256(0):
             raise gl.vm.UserError(ERROR_EXPECTED + " request reference is already used")
-        head_key = self._review_head_key(normalized_pr, normalized_head)
-        if self.review_by_pr_head.get(head_key, u256(0)) > u256(0):
-            raise gl.vm.UserError(
-                ERROR_EXPECTED + " this pull request head already has a review"
-            )
-
         canonical_issues = []
         for issue in issue_refs:
             canonical_issues.append(_canonical_github_url(issue, "issues"))
+        head_key = self._review_head_key(normalized_pr, normalized_head)
+        issue_key = self._review_issue_key(
+            normalized_pr, normalized_head, canonical_issues
+        )
+        if self.review_by_head_issues.get(issue_key, u256(0)) > u256(0):
+            raise gl.vm.UserError(
+                ERROR_EXPECTED + " this pull request head already has a review"
+            )
         self.review_seq += u256(1)
         review_id = self.review_seq
         key = self._review_key(review_id)
@@ -331,6 +345,7 @@ class MergeCourt(gl.Contract):
         self.review_order.append(key)
         self.review_requests[request_ref] = review_id
         self.review_by_pr_head[head_key] = review_id
+        self.review_by_head_issues[issue_key] = review_id
 
     @gl.public.write
     def adjudicate_review(self, review_id: u256) -> None:

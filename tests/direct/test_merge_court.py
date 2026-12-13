@@ -526,6 +526,17 @@ def test_file_review_is_unique_by_request_and_pr_head(
     assert [item["head_sha"] for item in reviews] == [HEAD_SHA_2, HEAD_SHA]
     assert court.get_review_by_head(PR_URL, HEAD_SHA_2)["review_id"] == 2
 
+    _file_review(
+        direct_vm,
+        court,
+        direct_owner,
+        ref="g" * 64,
+        head_sha=HEAD_SHA_2,
+        issue_urls=(ISSUE_URL_2,),
+    )
+    assert court.get_review_count() == 3
+    assert court.get_review_by_head(PR_URL, HEAD_SHA_2)["review_id"] == 3
+
 
 def test_adjudicate_review_passes_only_when_every_issue_is_full(
     court, direct_vm, direct_owner
