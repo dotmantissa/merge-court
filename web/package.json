@@ -13,6 +13,9 @@
     "db:init": "tsx scripts/init-db.ts"
   },
   "dependencies": {
+    "@octokit/auth-app": "^8.3.1",
+    "@octokit/rest": "^22.0.1",
+    "@octokit/webhooks": "^14.4.0",
     "@privy-io/node": "^0.34.0",
     "@privy-io/react-auth": "^3.38.0",
     "clsx": "^2.1.1",

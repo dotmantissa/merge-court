@@ -302,6 +302,27 @@ export async function recordDeliveryAndEnqueueJob(input: {
   }
 }
 
+export async function recordDelivery(input: {
+  deliveryId: string;
+  event: string;
+  action: string;
+  installationId: number | null;
+}): Promise<boolean> {
+  await ensureDb();
+  const result = await db().query<{ delivery_id: string }>(
+    `
+      INSERT INTO github_webhook_deliveries (
+        delivery_id, event, action, installation_id, status
+      )
+      VALUES ($1, $2, $3, $4, 'queued')
+      ON CONFLICT (delivery_id) DO NOTHING
+      RETURNING delivery_id
+    `,
+    [input.deliveryId, input.event, input.action, input.installationId],
+  );
+  return Boolean(result.rows[0]);
+}
+
 export async function enqueueJob(input: {
   kind: ReviewJobKind;
   installationId: number;
