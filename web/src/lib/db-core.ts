@@ -103,6 +103,17 @@ async function createSchema() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
 
+    CREATE TABLE IF NOT EXISTS github_app_configs (
+      id TEXT PRIMARY KEY CHECK (id = 'primary'),
+      app_id BIGINT UNIQUE NOT NULL,
+      slug TEXT UNIQUE NOT NULL,
+      owner_login TEXT NOT NULL DEFAULT '',
+      private_key_ciphertext TEXT NOT NULL,
+      webhook_secret_ciphertext TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
     CREATE TABLE IF NOT EXISTS github_webhook_deliveries (
       delivery_id TEXT PRIMARY KEY,
       event TEXT NOT NULL,

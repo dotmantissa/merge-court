@@ -7,6 +7,7 @@ import {
   GitPullRequest,
   LogIn,
   LogOut,
+  PlugZap,
   Plus,
   Scale,
   Trophy,
@@ -24,13 +25,21 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { useCourtApi } from "@/lib/client-api";
 import type { GitHubProfile } from "@/lib/types";
 
-const nav = [
+type NavItem = {
+  href: string;
+  label: string;
+  mobileLabel?: string;
+  icon: typeof Gavel;
+};
+
+const nav: NavItem[] = [
   { href: "/", label: "Docket", icon: Gavel },
   { href: "/reviews", label: "Reviews", icon: GitPullRequest },
-  { href: "/file", label: "File a case", icon: Plus },
-  { href: "/mine", label: "My cases", icon: FolderClock },
-  { href: "/dashboard", label: "Dashboard", icon: UserRound },
-  { href: "/leaderboard", label: "Rankings", icon: Trophy },
+  { href: "/connect", label: "Connect", icon: PlugZap },
+  { href: "/file", label: "File a case", mobileLabel: "File", icon: Plus },
+  { href: "/mine", label: "My cases", mobileLabel: "Cases", icon: FolderClock },
+  { href: "/dashboard", label: "Dashboard", mobileLabel: "Dash", icon: UserRound },
+  { href: "/leaderboard", label: "Rankings", mobileLabel: "Ranks", icon: Trophy },
 ];
 
 function isCurrent(pathname: string, href: string) {
@@ -184,7 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className={isCurrent(pathname, item.href) ? "is-current" : ""}
             >
               <Icon size={19} />
-              <span>{item.label}</span>
+              <span>{item.mobileLabel ?? item.label}</span>
             </Link>
           );
         })}

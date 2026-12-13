@@ -8,13 +8,11 @@ import { Octokit } from "@octokit/rest";
 import {
   GITHUB_CHECK_NAME,
   GITHUB_MAX_LINKED_ISSUES,
-  githubAppId,
-  githubPrivateKey,
-  githubWebhookSecret,
 } from "@/lib/env";
+import { loadGitHubAppConfig } from "@/lib/github-app-config";
 import type { CheckRunInput } from "@/lib/types";
 
-const clients = new Map<number, Octokit>();
+const clients = new Map<string, Octokit>();
 
 export const STICKY_COMMENT_MARKER = "<!-- merge-court-review -->";
 
@@ -64,29 +62,38 @@ type GraphqlLinkedIssues = {
   } | null;
 };
 
-export function installationClient(installationId: number): Octokit {
-  const cached = clients.get(installationId);
+export async function installationClient(installationId: number): Promise<Octokit> {
+  const config = await loadGitHubAppConfig();
+  if (!config) {
+    throw new Error("Merge Court's GitHub App is not configured yet");
+  }
+  const cacheKey = `${config.appId}:${installationId}`;
+  const cached = clients.get(cacheKey);
   if (cached) return cached;
   const client = new Octokit({
     authStrategy: createAppAuth,
     auth: {
-      appId: githubAppId(),
-      privateKey: githubPrivateKey(),
+      appId: config.appId,
+      privateKey: config.privateKey,
       installationId,
     },
     userAgent: "merge-court",
   });
-  clients.set(installationId, client);
+  clients.set(cacheKey, client);
   return client;
 }
 
-export function verifyGitHubSignature(
+export async function verifyGitHubSignature(
   body: string,
   signature: string | null,
-): boolean {
+): Promise<boolean> {
   if (!signature) return false;
+  const secret =
+    process.env.GITHUB_WEBHOOK_SECRET?.trim() ||
+    (await loadGitHubAppConfig())?.webhookSecret;
+  if (!secret) return false;
   const expected =
-    "sha256=" + createHmac("sha256", githubWebhookSecret()).update(body).digest("hex");
+    "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
   const expectedBuffer = Buffer.from(expected, "utf8");
   const actualBuffer = Buffer.from(signature, "utf8");
   return (
@@ -101,7 +108,8 @@ export async function getPullRequest(
   repo: string,
   prNumber: number,
 ): Promise<PullRequestRecord> {
-  const { data } = await installationClient(installationId).rest.pulls.get({
+  const client = await installationClient(installationId);
+  const { data } = await client.rest.pulls.get({
     owner,
     repo,
     pull_number: prNumber,
@@ -128,7 +136,8 @@ export async function getLinkedIssues(
   repo: string,
   prNumber: number,
 ): Promise<GitHubIssueReference[]> {
-  const result = await installationClient(installationId).graphql<GraphqlLinkedIssues>(
+  const client = await installationClient(installationId);
+  const result = await client.graphql<GraphqlLinkedIssues>(
     `
       query MergeCourtLinkedIssues($owner: String!, $repo: String!, $number: Int!) {
         repository(owner: $owner, name: $repo) {
@@ -188,7 +197,8 @@ export async function getRepositoryPermission(
   repo: string,
   username: string,
 ): Promise<string> {
-  const { data } = await installationClient(installationId).request(
+  const client = await installationClient(installationId);
+  const { data } = await client.request(
     "GET /repos/{owner}/{repo}/collaborators/{username}/permission",
     { owner, repo, username },
   );
@@ -206,7 +216,8 @@ export async function createCheckRun(
   headSha: string,
   input: CheckRunInput,
 ): Promise<CheckRunResult> {
-  const { data } = await installationClient(installationId).rest.checks.create({
+  const client = await installationClient(installationId);
+  const { data } = await client.rest.checks.create({
     owner,
     repo,
     name: input.name ?? GITHUB_CHECK_NAME,
@@ -233,7 +244,8 @@ export async function updateCheckRun(
 ): Promise<CheckRunResult> {
   const completedAt =
     input.status === "completed" ? new Date().toISOString() : undefined;
-  const { data } = await installationClient(installationId).rest.checks.update({
+  const client = await installationClient(installationId);
+  const { data } = await client.rest.checks.update({
     owner,
     repo,
     check_run_id: checkRunId,
@@ -259,7 +271,7 @@ export async function upsertStickyComment(input: {
   commentId: number | null;
   body: string;
 }): Promise<number> {
-  const client = installationClient(input.installationId);
+  const client = await installationClient(input.installationId);
   const body = `${STICKY_COMMENT_MARKER}\n${input.body}`.slice(0, 65_535);
   if (input.commentId) {
     try {
@@ -289,7 +301,8 @@ export async function getCurrentHeadSha(
   repo: string,
   prNumber: number,
 ): Promise<string> {
-  const { data } = await installationClient(installationId).rest.pulls.get({
+  const client = await installationClient(installationId);
+  const { data } = await client.rest.pulls.get({
     owner,
     repo,
     pull_number: prNumber,
@@ -302,7 +315,7 @@ export async function listOpenPullRequests(
   owner: string,
   repo: string,
 ): Promise<Array<{ number: number; url: string; headSha: string; draft: boolean }>> {
-  const client = installationClient(installationId);
+  const client = await installationClient(installationId);
   const pulls = await client.paginate(client.rest.pulls.list, {
     owner,
     repo,

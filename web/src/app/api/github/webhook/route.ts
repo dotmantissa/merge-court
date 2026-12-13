@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid webhook body" }, { status: 400 });
   }
   const signature = request.headers.get("x-hub-signature-256");
-  if (!verifyGitHubSignature(rawBody, signature)) {
+  if (!(await verifyGitHubSignature(rawBody, signature))) {
     return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
   }
   const event = request.headers.get("x-github-event")?.trim() ?? "";

@@ -90,7 +90,15 @@ cp .env.example web/.env.local
 
 For the web application, set `NEXT_PUBLIC_PRIVY_APP_ID`, `PRIVY_APP_SECRET`, `DATABASE_URL`, `GENLAYER_RPC`, `GENLAYER_CONTRACT_ADDRESS`, and `GENLAYER_RELAYER_KEY`. Set `GENLAYER_LEGACY_CONTRACT_ADDRESS` when working with bounty cases recorded against an older court instance.
 
-For GitHub App mode, also set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, and `PUBLIC_APP_URL`. `GITHUB_TOKEN` is optional and only gives the bounty filing preview more room under GitHub's public API rate limits.
+For GitHub App mode, set `PUBLIC_APP_URL`. Open `/connect` to create the public
+GitHub App through GitHub's manifest flow; its generated credentials are
+encrypted in PostgreSQL and do not need to be copied into environment variables.
+`GITHUB_APP_CONFIG_KEY` is optional and supplies the encryption key for those
+stored credentials; without it, `PRIVY_APP_SECRET` is used as the key material.
+Environment variables `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, and
+`GITHUB_WEBHOOK_SECRET` remain available as an explicit override for managed
+deployments. `GITHUB_TOKEN` is optional and only gives the bounty filing preview
+more room under GitHub's public API rate limits.
 
 `DEPLOYER_KEY`, `STUDIO_RPC`, and `CONTRACT_ADDRESS` are only needed for contract deployment. `NEXT_PUBLIC_PRIVY_APP_ID` must be a real 25-character Privy App ID at runtime; a format-only dummy value is enough for local build verification.
 
@@ -114,7 +122,9 @@ Start the review worker in a second terminal:
 npm --prefix web run worker
 ```
 
-The local court opens at `http://127.0.0.1:3000`. A local GitHub App also needs a public HTTPS tunnel whose URL is used for both `PUBLIC_APP_URL` and the app's webhook URL.
+The local court opens at `http://127.0.0.1:3000`. A local GitHub App also needs a
+public HTTPS tunnel whose URL is used for both `PUBLIC_APP_URL` and the app's
+webhook URL. Visit `/connect` to create and install the App from the browser.
 
 ## Verification
 

@@ -1,13 +1,15 @@
 {
   "network": "studionet",
   "contractName": "MergeCourt",
-  "contractAddress": "0x4Fb467C48E0eE768aeFEcC720aF557D14062edD7",
+  "contractAddress": "0x51F4f9Fa2a2a38B4E27F089aCaD5539bbD43CA5d",
   "deployerAddress": "0xBC1399c55538eC034d4Da550C03c34Ae0C357f53",
-  "deploymentTransaction": "0xc06f623915171516e870ab1c783c6d8ec2b1ab1918d3585c945c1f9659867f29",
-  "deployedAt": "2026-09-02T11:20:01.862Z",
+  "deploymentTransaction": "0x46791792c248f2b5e5c0fcee76051bb40c61e7cbcd93ab53697476539f745926",
+  "deployedAt": "2026-12-13T04:55:12.495Z",
   "runner": "py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6",
-  "sourceSha256": "ba5704013e374a8dd3168c50f8fc2510d4a964c8ef770030446af83ea2a5c454",
+  "sourceSha256": "5eb17690a0ba8163a154a741040fa54b106d8887522046c7b2dabc1c694ad8ff",
   "initialCaseCount": 0,
-  "schemaMethodCount": 9,
-  "executionResult": "verified through source, schema, and state"
+  "initialReviewCount": 0,
+  "legacyAddress": "0x4Fb467C48E0eE768aeFEcC720aF557D14062edD7",
+  "schemaMethodCount": 16,
+  "executionResult": "FINISHED_WITH_RETURN"
 }

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { config } from "dotenv";
 import { createAccount, createClient } from "genlayer-js";
 import { studionet } from "genlayer-js/chains";
-import { ExecutionResult, TransactionStatus } from "genlayer-js/types";
+import { ExecutionResult } from "genlayer-js/types";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 config({ path: resolve(root, ".env"), quiet: true });
@@ -114,14 +114,26 @@ const resuming = /^0x[0-9a-fA-F]{64}$/.test(suppliedTransaction || "");
 console.log(
   `${resuming ? "Verifying" : "Deploying"} Merge Court from ${account.address} on studionet`,
 );
+const deploymentFees = resuming
+  ? undefined
+  : await client.estimateTransactionFees();
+const validUntil = BigInt(Math.floor(Date.now() / 1000) + 86_400);
 const deploymentTransaction = resuming
   ? suppliedTransaction
-  : await client.deployContract({ code, args: [] });
+  : await client.deployContract({
+      code,
+      args: [],
+      validUntil,
+      fees: {
+        distribution: deploymentFees.distribution,
+        feeValue: deploymentFees.feeValue,
+      },
+    });
 console.log(`Deployment transaction: ${deploymentTransaction}`);
 
 const receipt = await client.waitForTransactionReceipt({
   hash: deploymentTransaction,
-  status: TransactionStatus.ACCEPTED,
+  waitUntil: "decided",
   interval: 3_000,
   retries: 200,
   fullTransaction: true,

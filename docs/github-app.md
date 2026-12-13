@@ -54,13 +54,21 @@ Choose a permanent public HTTPS URL first. Examples include
 `https://merge-court.example.com` or a dedicated deployment hostname. The web
 and worker services must share the same PostgreSQL database.
 
-Generate a manifest for the deployment:
+The recommended flow is self-service from `/connect`. After signing in, the
+deployment owner selects a personal account or organization and clicks **Create
+the App on GitHub**. Merge Court submits the manifest, receives the App ID,
+private key, and webhook secret directly from GitHub, encrypts those credentials,
+and redirects to GitHub's repository installer. No credential needs to be copied
+between GitHub and the deployment.
+
+Generate a manifest manually only when you need to register the App outside the
+site:
 
 ```bash
 PUBLIC_APP_URL=https://merge-court.example.com npm run app:manifest
 ```
 
-Register the app in GitHub with either flow:
+Manual registration can use either flow:
 
 1. Create a new GitHub App manually under account or organization settings and
    use the generated values from `deploy/github-app-manifest.json`.
@@ -76,8 +84,9 @@ Set the webhook URL to:
 https://merge-court.example.com/api/github/webhook
 ```
 
-After registration, record the App ID, private key, webhook secret, and slug in
-the deployment environment. Keep the private key and webhook secret out of Git.
+For managed deployments that bypass `/connect`, record the App ID, private key,
+webhook secret, and slug in environment variables. Keep the private key and
+webhook secret out of Git.
 
 ## Environment
 
@@ -91,15 +100,20 @@ PRIVY_APP_SECRET=...
 GENLAYER_CONTRACT_ADDRESS=0x...
 GENLAYER_LEGACY_CONTRACT_ADDRESS=0x...
 GENLAYER_RELAYER_KEY=0x...
-GITHUB_APP_ID=123456
-GITHUB_APP_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----
-GITHUB_WEBHOOK_SECRET=...
 PUBLIC_APP_URL=https://merge-court.example.com
+GITHUB_APP_CONFIG_KEY=...
 ```
 
-`GITHUB_APP_PRIVATE_KEY` may be a real multi-line PEM in a secret manager. If the
-environment format cannot hold newlines, use literal `\n` escapes; the app
-converts them at runtime.
+`GITHUB_APP_CONFIG_KEY` encrypts credentials created through `/connect`; when it
+is absent, `PRIVY_APP_SECRET` is used as key material. Changing that value after
+App creation makes the stored credentials unreadable, so set a dedicated key for
+production.
+
+For manual registration, also set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`,
+`GITHUB_WEBHOOK_SECRET`, and optionally `GITHUB_APP_SLUG` and
+`GITHUB_APP_OWNER`. `GITHUB_APP_PRIVATE_KEY` may be a real multi-line PEM; if the
+environment format cannot hold newlines, use literal `\n` escapes. Environment
+credentials take precedence over the App stored through `/connect`.
 
 `GENLAYER_LEGACY_CONTRACT_ADDRESS` is only needed for legacy bounty cases stored
 without a contract address. New GitHub App reviews always use

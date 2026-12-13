@@ -2,10 +2,7 @@ import "server-only";
 
 import { createAccount, createClient } from "genlayer-js";
 import { studionet } from "genlayer-js/chains";
-import {
-  ExecutionResult,
-  TransactionStatus,
-} from "genlayer-js/types";
+import { ExecutionResult } from "genlayer-js/types";
 
 import { contractAddress, relayerKey } from "@/lib/env";
 
@@ -35,17 +32,44 @@ export function relayerAddress() {
   return courtClient().account.address;
 }
 
+const WRITE_VALIDITY_SECONDS = 86_400;
+
 export async function writeCourt(
   functionName: string,
   args: Array<string | bigint | number>,
   address: `0x${string}` = contractAddress(),
   value = 0n,
 ): Promise<`0x${string}`> {
-  return courtClient().client.writeContract({
+  const { account, client } = courtClient();
+  let fees;
+  try {
+    fees = await client.estimateTransactionFeesForWrite({
+      account,
+      address,
+      functionName,
+      args,
+      value,
+    });
+  } catch (error) {
+    console.warn(
+      "GenLayer write fee simulation failed; using a baseline fee estimate",
+      error instanceof Error ? error.message : error,
+    );
+    fees = await client.estimateTransactionFees();
+  }
+  return client.writeContract({
+    account,
     address,
     functionName,
     args,
     value,
+    validUntil:
+      BigInt(Math.floor(Date.now() / 1000) + WRITE_VALIDITY_SECONDS),
+    fees: {
+      distribution: fees.distribution,
+      messageAllocations: fees.messageAllocations,
+      feeValue: fees.feeValue,
+    },
   }) as Promise<`0x${string}`>;
 }
 
@@ -66,14 +90,17 @@ export async function waitAccepted(hash: `0x${string}`) {
   const client = courtClient().client;
   const receipt = await client.waitForTransactionReceipt({
     hash: hash as Parameters<typeof client.waitForTransactionReceipt>[0]["hash"],
-    status: TransactionStatus.ACCEPTED,
+    waitUntil: "decided",
     interval: 3_000,
     retries: 80,
+    fullTransaction: true,
   });
-  if (
-    receipt.txExecutionResultName === ExecutionResult.FINISHED_WITH_ERROR
-  ) {
-    throw new Error("The GenLayer transaction was accepted with an execution error");
+  if (receipt.txExecutionResultName !== ExecutionResult.FINISHED_WITH_RETURN) {
+    throw new Error(
+      `The GenLayer transaction did not finish successfully: ${
+        receipt.txExecutionResultName ?? receipt.statusName ?? "unknown result"
+      }`,
+    );
   }
   return receipt;
 }

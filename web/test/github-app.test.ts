@@ -10,16 +10,16 @@ import {
 
 process.env.GITHUB_WEBHOOK_SECRET = "test-webhook-secret";
 
-test("webhook signatures are verified with a timing-safe HMAC comparison", () => {
+test("webhook signatures are verified with a timing-safe HMAC comparison", async () => {
   const body = JSON.stringify({ action: "opened" });
   const signature = `sha256=${createHmac("sha256", "test-webhook-secret")
     .update(body)
     .digest("hex")}`;
 
-  assert.equal(verifyGitHubSignature(body, signature), true);
-  assert.equal(verifyGitHubSignature(`${body} `, signature), false);
-  assert.equal(verifyGitHubSignature(body, "sha256=deadbeef"), false);
-  assert.equal(verifyGitHubSignature(body, null), false);
+  assert.equal(await verifyGitHubSignature(body, signature), true);
+  assert.equal(await verifyGitHubSignature(`${body} `, signature), false);
+  assert.equal(await verifyGitHubSignature(body, "sha256=deadbeef"), false);
+  assert.equal(await verifyGitHubSignature(body, null), false);
 });
 
 test("only repository users with maintainer-level permission can override", () => {
