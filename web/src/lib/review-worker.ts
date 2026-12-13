@@ -57,7 +57,9 @@ import {
 import {
   evaluateReviewEligibility,
   isTransientWorkerError,
+  reviewNeedsResumeAfterOverride,
   reviewOutcome,
+  shouldPublishTerminalFailure,
   type ReviewEligibility,
 } from "@/lib/review-workflow";
 import type {
@@ -69,6 +71,8 @@ import type {
 const MAX_JOB_ATTEMPTS = 6;
 
 export async function processReviewJob(job: ReviewJob): Promise<void> {
+  const installation = await getInstallation(job.installationId);
+  if (!installation || installation.suspendedAt) return;
   if (job.kind === "installation_scan") {
     await processInstallationScan(job);
     return;
@@ -102,6 +106,7 @@ export async function finalizeFailedJob(
     job.headSha,
   );
   if (!review) return;
+  if (!shouldPublishTerminalFailure(review)) return;
   const message = errorMessage(error);
   const failed = await setReviewStatus(review.id, "action_required", message);
   try {
@@ -124,8 +129,6 @@ export function jobMayRetry(job: ReviewJob, error: unknown): boolean {
 }
 
 async function processInstallationScan(job: ReviewJob): Promise<void> {
-  const installation = await getInstallation(job.installationId);
-  if (!installation || installation.suspendedAt) return;
   const { owner, repo } = splitRepository(job.repo);
   const pulls = await listOpenPullRequests(job.installationId, owner, repo);
   for (const pull of pulls) {
@@ -223,7 +226,7 @@ async function processOverride(job: ReviewJob): Promise<void> {
   }
 
   review = (await getReviewById(review.id)) ?? review;
-  if (!review.chainReviewId && review.status !== "skipped") {
+  if (reviewNeedsResumeAfterOverride(review)) {
     await resetReviewForRetry(review.id);
     await runPullRequestReview(job, { force: true });
     return;

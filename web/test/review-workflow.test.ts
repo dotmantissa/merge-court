@@ -4,8 +4,10 @@ import test from "node:test";
 import {
   evaluateReviewEligibility,
   issueDigest,
+  reviewNeedsResumeAfterOverride,
   reviewOutcome,
   retryDelaySeconds,
+  shouldPublishTerminalFailure,
 } from "../src/lib/review-workflow.ts";
 import type { ReviewIssueResult } from "../src/lib/types.ts";
 
@@ -128,4 +130,32 @@ test("retry delays back off and are capped", () => {
   assert.equal(retryDelaySeconds(1), 30);
   assert.equal(retryDelaySeconds(2), 60);
   assert.equal(retryDelaySeconds(20), 3600);
+});
+
+test("override removal resumes unfinished reviews without clobbering final results", () => {
+  assert.equal(
+    reviewNeedsResumeAfterOverride({ status: "queued", passed: null }),
+    true,
+  );
+  assert.equal(
+    reviewNeedsResumeAfterOverride({ status: "running", passed: null }),
+    true,
+  );
+  assert.equal(
+    reviewNeedsResumeAfterOverride({ status: "action_required", passed: null }),
+    true,
+  );
+  assert.equal(
+    reviewNeedsResumeAfterOverride({ status: "passed", passed: true }),
+    false,
+  );
+  assert.equal(
+    reviewNeedsResumeAfterOverride({ status: "skipped", passed: null }),
+    false,
+  );
+
+  assert.equal(shouldPublishTerminalFailure({ status: "queued" }), true);
+  assert.equal(shouldPublishTerminalFailure({ status: "running" }), true);
+  assert.equal(shouldPublishTerminalFailure({ status: "passed" }), false);
+  assert.equal(shouldPublishTerminalFailure({ status: "overridden" }), false);
 });

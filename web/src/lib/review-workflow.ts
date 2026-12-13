@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type {
+  GitHubReview,
   ReviewIssueResult,
   ReviewStatus,
   Verdict,
@@ -204,6 +205,21 @@ export function verdictLabel(verdict: Verdict): string {
 export function retryDelaySeconds(attempts: number): number {
   const exponent = Math.max(0, Math.min(7, attempts - 1));
   return Math.min(60 * 60, 30 * 2 ** exponent);
+}
+
+export function reviewNeedsResumeAfterOverride(
+  review: Pick<GitHubReview, "status" | "passed">,
+): boolean {
+  return (
+    review.passed === null &&
+    ["queued", "running", "action_required"].includes(review.status)
+  );
+}
+
+export function shouldPublishTerminalFailure(
+  review: Pick<GitHubReview, "status">,
+): boolean {
+  return review.status === "queued" || review.status === "running";
 }
 
 export function isTransientWorkerError(error: unknown): boolean {
