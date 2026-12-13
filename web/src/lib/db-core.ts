@@ -92,12 +92,128 @@ async function createSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
 
+    CREATE TABLE IF NOT EXISTS github_installations (
+      installation_id BIGINT PRIMARY KEY,
+      account_id BIGINT NOT NULL,
+      account_login TEXT NOT NULL,
+      account_type TEXT NOT NULL,
+      repository_selection TEXT NOT NULL,
+      suspended_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS github_webhook_deliveries (
+      delivery_id TEXT PRIMARY KEY,
+      event TEXT NOT NULL,
+      action TEXT NOT NULL DEFAULT '',
+      installation_id BIGINT,
+      status TEXT NOT NULL DEFAULT 'received',
+      error TEXT,
+      received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      processed_at TIMESTAMPTZ
+    );
+
+    CREATE TABLE IF NOT EXISTS github_review_requests (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      installation_id BIGINT NOT NULL REFERENCES github_installations(installation_id) ON DELETE CASCADE,
+      repo_id BIGINT NOT NULL,
+      repo TEXT NOT NULL,
+      pr_number INT NOT NULL,
+      pr_url TEXT NOT NULL,
+      head_sha TEXT NOT NULL,
+      issue_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+      issue_digest TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued',
+      passed BOOLEAN,
+      confidence INT NOT NULL DEFAULT 0,
+      contributor TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      findings JSONB NOT NULL DEFAULT '[]'::jsonb,
+      issues JSONB NOT NULL DEFAULT '[]'::jsonb,
+      evidence JSONB NOT NULL DEFAULT '{}'::jsonb,
+      evidence_digest TEXT NOT NULL DEFAULT '',
+      check_run_id BIGINT,
+      sticky_comment_id BIGINT,
+      chain_review_id BIGINT,
+      filing_tx TEXT,
+      adjudication_tx TEXT,
+      override_actor TEXT,
+      override_at TIMESTAMPTZ,
+      error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (repo_id, pr_number, head_sha, issue_digest)
+    );
+
+    CREATE TABLE IF NOT EXISTS github_pull_states (
+      repo_id BIGINT NOT NULL,
+      pr_number INT NOT NULL,
+      installation_id BIGINT NOT NULL,
+      repo TEXT NOT NULL,
+      pr_url TEXT NOT NULL,
+      current_head_sha TEXT NOT NULL DEFAULT '',
+      current_review_id UUID,
+      check_run_id BIGINT,
+      sticky_comment_id BIGINT,
+      override_actor TEXT,
+      override_at TIMESTAMPTZ,
+      override_reason TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (repo_id, pr_number)
+    );
+
+    CREATE TABLE IF NOT EXISTS review_jobs (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      delivery_id TEXT UNIQUE,
+      kind TEXT NOT NULL DEFAULT 'review',
+      installation_id BIGINT NOT NULL,
+      repo_id BIGINT NOT NULL,
+      repo TEXT NOT NULL,
+      pr_number INT NOT NULL,
+      pr_url TEXT NOT NULL,
+      head_sha TEXT NOT NULL,
+      action TEXT NOT NULL DEFAULT '',
+      actor_login TEXT,
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      status TEXT NOT NULL DEFAULT 'pending',
+      attempts INT NOT NULL DEFAULT 0,
+      available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      lease_until TIMESTAMPTZ,
+      last_error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS github_review_overrides (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      review_id UUID REFERENCES github_review_requests(id) ON DELETE SET NULL,
+      repo_id BIGINT NOT NULL,
+      pr_number INT NOT NULL,
+      head_sha TEXT NOT NULL,
+      actor_login TEXT NOT NULL,
+      actor_id BIGINT,
+      action TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
     CREATE INDEX IF NOT EXISTS cases_user_created_idx
       ON cases(user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS cases_status_created_idx
       ON cases(status, created_at DESC);
     CREATE INDEX IF NOT EXISTS appeals_case_created_idx
       ON appeals(case_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS github_reviews_created_idx
+      ON github_review_requests(created_at DESC);
+    CREATE INDEX IF NOT EXISTS github_reviews_pr_idx
+      ON github_review_requests(repo_id, pr_number, created_at DESC);
+    CREATE INDEX IF NOT EXISTS github_reviews_head_idx
+      ON github_review_requests(repo_id, pr_number, head_sha);
+    CREATE INDEX IF NOT EXISTS review_jobs_claim_idx
+      ON review_jobs(status, available_at);
+    CREATE INDEX IF NOT EXISTS github_overrides_pr_idx
+      ON github_review_overrides(repo_id, pr_number, created_at DESC);
 
     ALTER TABLE users ADD COLUMN IF NOT EXISTS github_login TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS github_profile JSONB
@@ -110,7 +226,20 @@ async function createSchema() {
     ALTER TABLE cases ADD COLUMN IF NOT EXISTS review_attempts INT
       NOT NULL DEFAULT 0;
     ALTER TABLE appeals ADD COLUMN IF NOT EXISTS error TEXT;
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS contract_address TEXT;
+    ALTER TABLE cases DROP CONSTRAINT IF EXISTS cases_chain_case_id_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS cases_contract_chain_idx
+      ON cases(contract_address, chain_case_id)
+      WHERE chain_case_id IS NOT NULL;
   `);
+
+  const legacyAddress = process.env.GENLAYER_LEGACY_CONTRACT_ADDRESS?.trim();
+  if (legacyAddress) {
+    await pool.query(
+      "UPDATE cases SET contract_address = $1 WHERE contract_address IS NULL",
+      [legacyAddress],
+    );
+  }
 }
 
 export function ensureDb(): Promise<void> {
@@ -132,6 +261,7 @@ type CaseRow = {
   repo: string;
   bounty_tier: CourtCase["bountyTier"];
   bounty_amount: string;
+  contract_address: string | null;
   chain_case_id: string | null;
   filing_tx: string | null;
   adjudication_tx: string | null;
@@ -169,6 +299,7 @@ export function mapCase(row: CaseRow): CourtCase {
     repo: row.repo,
     bountyTier: row.bounty_tier,
     bountyAmount: row.bounty_amount,
+    contractAddress: row.contract_address,
     chainCaseId: row.chain_case_id ? Number(row.chain_case_id) : null,
     filingTx: row.filing_tx,
     adjudicationTx: row.adjudication_tx,

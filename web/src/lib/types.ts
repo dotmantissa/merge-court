@@ -99,6 +99,7 @@ export type CourtCase = {
   repo: string;
   bountyTier: BountyTier;
   bountyAmount: string;
+  contractAddress: string | null;
   chainCaseId: number | null;
   filingTx: string | null;
   adjudicationTx: string | null;
@@ -135,4 +136,119 @@ export type CaseLeaderboardEntry = CourtCase & {
     name: string;
     avatarUrl: string;
   };
+};
+
+export type ReviewStatus =
+  | "queued"
+  | "running"
+  | "passed"
+  | "failed"
+  | "skipped"
+  | "action_required"
+  | "superseded"
+  | "overridden"
+  | "cancelled";
+
+export type CheckConclusion =
+  | "success"
+  | "failure"
+  | "neutral"
+  | "action_required"
+  | "cancelled";
+
+export type ReviewIssueResult = {
+  issueUrl: string;
+  number: number;
+  verdict: Verdict;
+  confidence: number;
+  issueFit: number;
+  codeQuality: number;
+  tests: number;
+  originality: number;
+  engagement: number;
+  reasonCode: string;
+  duplicateOf: string;
+  summary: string;
+  findings: string[];
+};
+
+export type GitHubInstallation = {
+  installationId: number;
+  accountId: number;
+  accountLogin: string;
+  accountType: string;
+  repositorySelection: string;
+  suspendedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type GitHubReview = {
+  id: string;
+  installationId: number;
+  repoId: number;
+  repo: string;
+  prNumber: number;
+  prUrl: string;
+  headSha: string;
+  issueUrls: string[];
+  issueDigest: string;
+  status: ReviewStatus;
+  passed: boolean | null;
+  confidence: number;
+  contributor: string;
+  summary: string;
+  findings: string[];
+  issues: ReviewIssueResult[];
+  evidence: Record<string, unknown>;
+  evidenceDigest: string;
+  checkRunId: number | null;
+  stickyCommentId: number | null;
+  chainReviewId: number | null;
+  filingTx: string | null;
+  adjudicationTx: string | null;
+  overrideActor: string | null;
+  overrideAt: string | null;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ReviewJobKind =
+  | "review"
+  | "retry"
+  | "override"
+  | "installation_scan";
+
+export type ReviewJob = {
+  id: string;
+  deliveryId: string | null;
+  kind: ReviewJobKind;
+  installationId: number;
+  repoId: number;
+  repo: string;
+  prNumber: number;
+  prUrl: string;
+  headSha: string;
+  action: string;
+  actorLogin: string | null;
+  payload: Record<string, unknown>;
+  status: "pending" | "leased" | "completed" | "failed";
+  attempts: number;
+  availableAt: string;
+  leaseUntil: string | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type WebhookDelivery = {
+  deliveryId: string;
+  event: string;
+  action: string;
+  installationId: number | null;
+  status: string;
+  error: string | null;
+  receivedAt: string;
+  processedAt: string | null;
 };
