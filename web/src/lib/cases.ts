@@ -18,6 +18,7 @@ import {
 } from "@/lib/chain";
 import { syncAppealLifecycle } from "@/lib/appeal-lifecycle";
 import type { AuthUser } from "@/lib/auth";
+import { contractAddress, legacyContractAddress } from "@/lib/env";
 import {
   isDecidedReviewTransaction,
   reviewFailureMessage,
@@ -79,6 +80,14 @@ function transactionHash(value: unknown): string {
   return JSON.stringify(value);
 }
 
+function caseContractAddress(value: string | null): `0x${string}` {
+  if (!value) return legacyContractAddress();
+  if (!/^0x[0-9a-fA-F]{40}$/.test(value)) {
+    throw new Error("The stored case contract address is invalid");
+  }
+  return value as `0x${string}`;
+}
+
 function friendlyError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const code =
@@ -90,8 +99,8 @@ function friendlyError(error: unknown): string {
       ? String((error as { constraint?: unknown }).constraint ?? "")
       : "";
   if (
-    (code === "23505" && constraint === "cases_chain_case_id_key") ||
-    message.includes("cases_chain_case_id_key")
+    (code === "23505" && constraint === "cases_contract_chain_idx") ||
+    message.includes("cases_contract_chain_idx")
   ) {
     return "The chain returned a case number already indexed by this docket. Refresh and try filing again.";
   }
@@ -153,7 +162,11 @@ async function saveRuling(id: string, chain: ChainCase) {
   );
 }
 
-async function startReview(id: string, chainCaseId: number) {
+async function startReview(
+  id: string,
+  chainCaseId: number,
+  address: `0x${string}`,
+) {
   const claimed = await db().query(
     `
       UPDATE cases
@@ -165,7 +178,11 @@ async function startReview(id: string, chainCaseId: number) {
   );
   if (!claimed.rows[0]) return;
   try {
-    const adjudicationTx = await writeCourt("adjudicate", [chainCaseId]);
+    const adjudicationTx = await writeCourt(
+      "adjudicate",
+      [chainCaseId],
+      address,
+    );
     await db().query(
       `
         UPDATE cases
@@ -254,13 +271,14 @@ export async function createCourtCase(input: {
   const requestRef = createHash("sha256")
     .update(`${input.user.privyId}:${input.prUrl}`)
     .digest("hex");
+  const address = contractAddress();
   const inserted = await db().query(
     `
       INSERT INTO cases (
-        user_id, request_ref, issue_url, pr_url, repo,
+        user_id, request_ref, issue_url, pr_url, repo, contract_address,
         bounty_tier, bounty_amount, status, preview
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, 'submitting', $8)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'submitting', $9)
       ON CONFLICT DO NOTHING
       RETURNING *
     `,
@@ -270,6 +288,7 @@ export async function createCourtCase(input: {
       input.issueUrl,
       input.prUrl,
       input.repo,
+      address,
       input.bountyTier,
       input.bountyAmount.toString(),
       JSON.stringify(input.preview),
@@ -288,13 +307,17 @@ export async function createCourtCase(input: {
   const localId = inserted.rows[0].id as string;
 
   try {
-    const filingTx = await writeCourt("file_case", [
-      requestRef,
-      input.issueUrl,
-      input.prUrl,
-      input.bountyTier,
-      input.bountyAmount,
-    ]);
+    const filingTx = await writeCourt(
+      "file_case",
+      [
+        requestRef,
+        input.issueUrl,
+        input.prUrl,
+        input.bountyTier,
+        input.bountyAmount,
+      ],
+      address,
+    );
     await db().query(
       `
         UPDATE cases
@@ -304,7 +327,9 @@ export async function createCourtCase(input: {
       [localId, filingTx],
     );
     await waitAccepted(filingTx);
-    const chainCaseId = Number(await readCourt<number>("get_pr_case", [input.prUrl]));
+    const chainCaseId = Number(
+      await readCourt<number>("get_pr_case", [input.prUrl], address),
+    );
     if (!Number.isSafeInteger(chainCaseId) || chainCaseId <= 0) {
       throw new Error("The filed case could not be located on GenLayer");
     }
@@ -317,7 +342,7 @@ export async function createCourtCase(input: {
       [localId, chainCaseId],
     );
 
-    await startReview(localId, chainCaseId);
+    await startReview(localId, chainCaseId, address);
   } catch (error) {
     const message = friendlyError(error);
     await db().query(
@@ -349,6 +374,14 @@ export async function syncCourtCase(id: string): Promise<CourtCase | null> {
     }
   }
   try {
+    const address = caseContractAddress(local.contractAddress);
+    if (!local.contractAddress) {
+      await db().query(
+        "UPDATE cases SET contract_address = $2, updated_at = now() WHERE id = $1 AND contract_address IS NULL",
+        [id, address],
+      );
+      local = { ...local, contractAddress: address };
+    }
     const age = Date.now() - Date.parse(local.updatedAt);
     if (age > 2 * 60 * 1000 && local.status === "dispatching") {
       await db().query(
@@ -375,7 +408,9 @@ export async function syncCourtCase(id: string): Promise<CourtCase | null> {
             [id, "The filing transaction failed before the case reached GenLayer."],
           );
         } else {
-        const chainCaseId = Number(await readCourt<number>("get_pr_case", [local.prUrl]));
+        const chainCaseId = Number(
+          await readCourt<number>("get_pr_case", [local.prUrl], address),
+        );
         if (Number.isSafeInteger(chainCaseId) && chainCaseId > 0) {
           await db().query(
             "UPDATE cases SET chain_case_id = $2, status = 'filed', updated_at = now() WHERE id = $1",
@@ -387,7 +422,7 @@ export async function syncCourtCase(id: string): Promise<CourtCase | null> {
       }
     }
     if (local.chainCaseId && local.status === "filed") {
-      await startReview(id, local.chainCaseId);
+      await startReview(id, local.chainCaseId, address);
       local = (await getCaseById(id)) ?? local;
     }
     if (local.chainCaseId && local.status === "appealed") {
@@ -399,7 +434,7 @@ export async function syncCourtCase(id: string): Promise<CourtCase | null> {
           pollTransaction: async (hash) =>
             (await transactionState(hash)) as ReviewTransaction,
           readRuling: async (chainCaseId) =>
-            readCourt<ChainCase>("get_case", [chainCaseId]),
+            readCourt<ChainCase>("get_case", [chainCaseId], address),
           markAppeal: async (appealId, status, error) => {
             await db().query(
               "UPDATE appeals SET status = $2, error = $3 WHERE id = $1",
@@ -433,7 +468,11 @@ export async function syncCourtCase(id: string): Promise<CourtCase | null> {
             [id, reviewFailureMessage(review)],
           );
         } else {
-          const chain = await readCourt<ChainCase>("get_case", [local.chainCaseId]);
+          const chain = await readCourt<ChainCase>(
+            "get_case",
+            [local.chainCaseId],
+            address,
+          );
           if (chain.exists && chain.verdict) await saveRuling(id, chain);
           else {
             await db().query(
@@ -472,13 +511,14 @@ export async function retryCourtCase(input: {
   if (!claimed.rows[0]) throw new Error("The review is already being restarted");
 
   try {
+    const address = caseContractAddress(local.contractAddress);
     const chainCaseId = local.chainCaseId ?? Number(
-      await readCourt<number>("get_pr_case", [local.prUrl]),
+      await readCourt<number>("get_pr_case", [local.prUrl], address),
     );
     if (!Number.isSafeInteger(chainCaseId) || chainCaseId <= 0) {
       throw new Error("The filed case could not be located on GenLayer");
     }
-    const chain = await readCourt<ChainCase>("get_case", [chainCaseId]);
+    const chain = await readCourt<ChainCase>("get_case", [chainCaseId], address);
     if (chain.exists && chain.verdict) {
       await saveRuling(input.caseId, chain);
     } else if (chain.status === "filed") {
@@ -486,7 +526,7 @@ export async function retryCourtCase(input: {
         "UPDATE cases SET chain_case_id = $2, status = 'filed', updated_at = now() WHERE id = $1",
         [input.caseId, chainCaseId],
       );
-      await startReview(input.caseId, chainCaseId);
+      await startReview(input.caseId, chainCaseId, address);
     } else {
       throw new Error("The contract case is not ready for another review");
     }

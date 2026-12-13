@@ -19,6 +19,23 @@ export function contractAddress(): `0x${string}` {
   return value as `0x${string}`;
 }
 
+export function legacyContractAddress(): `0x${string}` {
+  const value = requiredEnv("GENLAYER_LEGACY_CONTRACT_ADDRESS");
+  if (!addressPattern.test(value)) {
+    throw new Error("GENLAYER_LEGACY_CONTRACT_ADDRESS is invalid");
+  }
+  return value as `0x${string}`;
+}
+
+export function optionalLegacyContractAddress(): `0x${string}` | null {
+  const value = process.env.GENLAYER_LEGACY_CONTRACT_ADDRESS?.trim();
+  if (!value) return null;
+  if (!addressPattern.test(value)) {
+    throw new Error("GENLAYER_LEGACY_CONTRACT_ADDRESS is invalid");
+  }
+  return value as `0x${string}`;
+}
+
 export function relayerKey(): `0x${string}` {
   const raw = requiredEnv("GENLAYER_RELAYER_KEY");
   const value = raw.startsWith("0x") ? raw : `0x${raw}`;

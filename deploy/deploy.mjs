@@ -17,6 +17,16 @@ import { ExecutionResult, TransactionStatus } from "genlayer-js/types";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 config({ path: resolve(root, ".env"), quiet: true });
 
+async function previousDeployment() {
+  try {
+    return JSON.parse(
+      await readFile(resolve(root, "deploy", "addresses.json"), "utf8"),
+    );
+  } catch {
+    return null;
+  }
+}
+
 function required(name) {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`${name} is not configured`);
@@ -85,6 +95,7 @@ async function retry(label, operation, attempts = 20) {
 
 const codePath = resolve(root, "contracts", "MergeCourt.py");
 const code = await readFile(codePath, "utf8");
+const previous = await previousDeployment();
 const runner = code.match(/"Depends":\s*"([^"]+)"/)?.[1];
 if (!runner || runner.includes(":test") || runner.includes(":latest")) {
   throw new Error("The contract must use a pinned GenVM runner");
@@ -144,8 +155,20 @@ const initialCaseCount = await retry("Initial state verification", () =>
   }),
 );
 
+const initialReviewCount = await retry("Initial review state verification", () =>
+  client.readContract({
+    address,
+    functionName: "get_review_count",
+    args: [],
+    jsonSafeReturn: true,
+  }),
+);
+
 if (Number(initialCaseCount) !== 0) {
   throw new Error(`Unexpected initial case count: ${initialCaseCount}`);
+}
+if (Number(initialReviewCount) !== 0) {
+  throw new Error(`Unexpected initial review count: ${initialReviewCount}`);
 }
 const sourceSha256 = createHash("sha256").update(code).digest("hex");
 const deployedSourceSha256 = createHash("sha256")
@@ -158,13 +181,20 @@ if (deployedSourceSha256 !== sourceSha256) {
 const methods = Object.keys(schema?.methods || {});
 const expectedMethods = [
   "adjudicate",
+  "adjudicate_review",
   "cancel_case",
   "file_case",
+  "file_review",
   "get_case",
   "get_case_count",
   "get_cases",
   "get_contributor_reputation",
   "get_pr_case",
+  "get_pr_reviews",
+  "get_review",
+  "get_review_by_head",
+  "get_review_count",
+  "get_reviews",
   "set_config",
 ];
 for (const method of expectedMethods) {
@@ -183,6 +213,12 @@ const metadata = {
   runner,
   sourceSha256,
   initialCaseCount: Number(initialCaseCount),
+  initialReviewCount: Number(initialReviewCount),
+  legacyAddress:
+    previous?.legacyAddress ??
+    (previous?.contractAddress && previous.contractAddress !== address
+      ? previous.contractAddress
+      : null),
   schemaMethodCount: methods.length,
   executionResult:
     receipt.txExecutionResultName || "verified through source, schema, and state",
@@ -193,10 +229,16 @@ await mkdir(dirname(addressPath), { recursive: true });
 await writeFile(addressPath, `${JSON.stringify(metadata, null, 2)}\n`);
 await updateEnvironment(resolve(root, ".env"), {
   CONTRACT_ADDRESS: address,
+  ...(metadata.legacyAddress
+    ? { GENLAYER_LEGACY_CONTRACT_ADDRESS: metadata.legacyAddress }
+    : {}),
 });
 await updateEnvironment(resolve(root, "web", ".env.local"), {
   GENLAYER_CONTRACT_ADDRESS: address,
   NEXT_PUBLIC_GENLAYER_CONTRACT_ADDRESS: address,
+  ...(metadata.legacyAddress
+    ? { GENLAYER_LEGACY_CONTRACT_ADDRESS: metadata.legacyAddress }
+    : {}),
 });
 
 console.log(`Merge Court deployed at ${address}`);

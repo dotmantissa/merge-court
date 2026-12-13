@@ -38,10 +38,11 @@ export function relayerAddress() {
 export async function writeCourt(
   functionName: string,
   args: Array<string | bigint | number>,
+  address: `0x${string}` = contractAddress(),
   value = 0n,
 ): Promise<`0x${string}`> {
   return courtClient().client.writeContract({
-    address: contractAddress(),
+    address,
     functionName,
     args,
     value,
@@ -51,9 +52,10 @@ export async function writeCourt(
 export async function readCourt<T>(
   functionName: string,
   args: Array<string | bigint | number> = [],
+  address: `0x${string}` = contractAddress(),
 ): Promise<T> {
   return courtClient().client.readContract({
-    address: contractAddress(),
+    address,
     functionName,
     args,
     jsonSafeReturn: true,

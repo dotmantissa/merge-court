@@ -25,7 +25,20 @@ const client = createClient({
 });
 const source = await readFile(resolve(root, "contracts", "MergeCourt.py"), "utf8");
 
-const [schema, deployedCode, count, missingCase, cases, prCase, reputation] =
+const [
+  schema,
+  deployedCode,
+  count,
+  reviewCount,
+  missingCase,
+  missingReview,
+  cases,
+  reviews,
+  prCase,
+  prReviews,
+  reviewByHead,
+  reputation,
+] =
   await Promise.all([
     client.getContractSchema(address),
     client.getContractCode(address),
@@ -37,7 +50,19 @@ const [schema, deployedCode, count, missingCase, cases, prCase, reputation] =
     }),
     client.readContract({
       address,
+      functionName: "get_review_count",
+      args: [],
+      jsonSafeReturn: true,
+    }),
+    client.readContract({
+      address,
       functionName: "get_case",
+      args: [0],
+      jsonSafeReturn: true,
+    }),
+    client.readContract({
+      address,
+      functionName: "get_review",
       args: [0],
       jsonSafeReturn: true,
     }),
@@ -49,8 +74,26 @@ const [schema, deployedCode, count, missingCase, cases, prCase, reputation] =
     }),
     client.readContract({
       address,
+      functionName: "get_reviews",
+      args: [0, 1],
+      jsonSafeReturn: true,
+    }),
+    client.readContract({
+      address,
       functionName: "get_pr_case",
       args: ["not a pull request"],
+      jsonSafeReturn: true,
+    }),
+    client.readContract({
+      address,
+      functionName: "get_pr_reviews",
+      args: ["not a pull request", 0, 1],
+      jsonSafeReturn: true,
+    }),
+    client.readContract({
+      address,
+      functionName: "get_review_by_head",
+      args: ["not a pull request", "not a sha"],
       jsonSafeReturn: true,
     }),
     client.readContract({
@@ -64,13 +107,20 @@ const [schema, deployedCode, count, missingCase, cases, prCase, reputation] =
 const methods = Object.keys(schema?.methods || {}).sort();
 const expectedMethods = [
   "adjudicate",
+  "adjudicate_review",
   "cancel_case",
   "file_case",
+  "file_review",
   "get_case",
   "get_case_count",
   "get_cases",
   "get_contributor_reputation",
   "get_pr_case",
+  "get_pr_reviews",
+  "get_review",
+  "get_review_by_head",
+  "get_review_count",
+  "get_reviews",
   "set_config",
 ].sort();
 if (JSON.stringify(methods) !== JSON.stringify(expectedMethods)) {
@@ -87,19 +137,35 @@ if (localHash !== deployedHash || localHash !== metadata.sourceSha256) {
 if (!Number.isSafeInteger(Number(count)) || Number(count) < 0) {
   throw new Error(`Invalid case count: ${count}`);
 }
+if (!Number.isSafeInteger(Number(reviewCount)) || Number(reviewCount) < 0) {
+  throw new Error(`Invalid review count: ${reviewCount}`);
+}
 if (missingCase?.exists !== false) {
   throw new Error("get_case did not return the expected missing case result");
+}
+if (missingReview?.exists !== false) {
+  throw new Error("get_review did not return the expected missing review result");
 }
 if (!Array.isArray(cases)) {
   throw new Error("get_cases did not return an array");
 }
+if (!Array.isArray(reviews)) {
+  throw new Error("get_reviews did not return an array");
+}
 if (Number(prCase) !== 0) {
   throw new Error("get_pr_case did not safely reject an invalid URL");
+}
+if (!Array.isArray(prReviews)) {
+  throw new Error("get_pr_reviews did not safely reject an invalid URL");
+}
+if (reviewByHead?.exists !== false) {
+  throw new Error("get_review_by_head did not safely reject invalid input");
 }
 if (reputation?.exists !== false) {
   throw new Error("The read only verification identity unexpectedly has reputation");
 }
 
 console.log(`Verified Merge Court at ${address}`);
-console.log(`Nine schema methods and five view methods passed on studionet`);
+console.log(`Sixteen schema methods and ten view methods passed on studionet`);
 console.log(`Current case count: ${Number(count)}`);
+console.log(`Current review count: ${Number(reviewCount)}`);
