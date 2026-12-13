@@ -8,6 +8,7 @@ import {
   reviewOutcome,
   retryDelaySeconds,
   shouldPublishTerminalFailure,
+  terminalFailureDisposition,
 } from "../src/lib/review-workflow.ts";
 import type { ReviewIssueResult } from "../src/lib/types.ts";
 
@@ -146,6 +147,10 @@ test("override removal resumes unfinished reviews without clobbering final resul
     true,
   );
   assert.equal(
+    reviewNeedsResumeAfterOverride({ status: "overridden", passed: null }),
+    true,
+  );
+  assert.equal(
     reviewNeedsResumeAfterOverride({ status: "passed", passed: true }),
     false,
   );
@@ -158,4 +163,11 @@ test("override removal resumes unfinished reviews without clobbering final resul
   assert.equal(shouldPublishTerminalFailure({ status: "running" }), true);
   assert.equal(shouldPublishTerminalFailure({ status: "passed" }), false);
   assert.equal(shouldPublishTerminalFailure({ status: "overridden" }), false);
+
+  assert.equal(terminalFailureDisposition({ status: "queued" }), "action_required");
+  assert.equal(terminalFailureDisposition({ status: "running" }), "action_required");
+  assert.equal(terminalFailureDisposition({ status: "passed" }), "publish");
+  assert.equal(terminalFailureDisposition({ status: "failed" }), "publish");
+  assert.equal(terminalFailureDisposition({ status: "skipped" }), "none");
+  assert.equal(terminalFailureDisposition({ status: "overridden" }), "none");
 });

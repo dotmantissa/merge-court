@@ -212,21 +212,40 @@ export function reviewNeedsResumeAfterOverride(
 ): boolean {
   return (
     review.passed === null &&
-    ["queued", "running", "action_required"].includes(review.status)
+    ["queued", "running", "action_required", "overridden"].includes(
+      review.status,
+    )
   );
+}
+
+export type TerminalFailureDisposition =
+  | "action_required"
+  | "publish"
+  | "none";
+
+export function terminalFailureDisposition(
+  review: Pick<GitHubReview, "status">,
+): TerminalFailureDisposition {
+  if (review.status === "queued" || review.status === "running") {
+    return "action_required";
+  }
+  if (review.status === "passed" || review.status === "failed") {
+    return "publish";
+  }
+  return "none";
 }
 
 export function shouldPublishTerminalFailure(
   review: Pick<GitHubReview, "status">,
 ): boolean {
-  return review.status === "queued" || review.status === "running";
+  return terminalFailureDisposition(review) === "action_required";
 }
 
 export function isTransientWorkerError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return (
     message.includes("[TRANSIENT]") ||
-    /timed? out|timeout|temporar|rate limit|secondary rate|ECONN|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed|HTTP 5\d\d/i.test(
+    /timed? out|timeout|temporar|rate limit|secondary rate|ECONN|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed|connection (?:terminated|reset|refused)|server closed the connection|HTTP 5\d\d/i.test(
       message,
     )
   );

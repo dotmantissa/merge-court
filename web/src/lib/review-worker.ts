@@ -59,7 +59,7 @@ import {
   isTransientWorkerError,
   reviewNeedsResumeAfterOverride,
   reviewOutcome,
-  shouldPublishTerminalFailure,
+  terminalFailureDisposition,
   type ReviewEligibility,
 } from "@/lib/review-workflow";
 import type {
@@ -106,9 +106,13 @@ export async function finalizeFailedJob(
     job.headSha,
   );
   if (!review) return;
-  if (!shouldPublishTerminalFailure(review)) return;
+  const disposition = terminalFailureDisposition(review);
+  if (disposition === "none") return;
   const message = errorMessage(error);
-  const failed = await setReviewStatus(review.id, "action_required", message);
+  const failed =
+    disposition === "action_required"
+      ? await setReviewStatus(review.id, "action_required", message)
+      : review;
   try {
     const pull = await fetchPull(job);
     if (pull.headSha.toLowerCase() === job.headSha.toLowerCase()) {
