@@ -1,5 +1,4 @@
-import type { CheckRunInput } from "@/lib/github-app";
-import type { GitHubReview } from "@/lib/types";
+import type { CheckRunInput, GitHubReview } from "@/lib/types";
 import { verdictLabel } from "@/lib/review-workflow";
 
 export function renderCheckRun(

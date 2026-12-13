@@ -12,7 +12,7 @@ import {
   githubPrivateKey,
   githubWebhookSecret,
 } from "@/lib/env";
-import type { CheckConclusion } from "@/lib/types";
+import type { CheckRunInput } from "@/lib/types";
 
 const clients = new Map<number, Octokit>();
 
@@ -39,16 +39,6 @@ export type PullRequestRecord = {
   repoId: number;
   repo: string;
   private: boolean;
-};
-
-export type CheckRunInput = {
-  name?: string;
-  status: "queued" | "in_progress" | "completed";
-  conclusion?: CheckConclusion | null;
-  title: string;
-  summary: string;
-  text?: string;
-  detailsUrl?: string;
 };
 
 export type CheckRunResult = {

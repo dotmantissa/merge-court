@@ -6,9 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "worker": "tsx --conditions=react-server src/worker.ts",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts",
+    "test": "tsx --conditions=react-server --test test/*.test.ts",
     "test:visual": "node scripts/visual-check.mjs",
     "db:init": "tsx scripts/init-db.ts"
   },

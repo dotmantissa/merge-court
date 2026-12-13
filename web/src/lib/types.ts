@@ -156,6 +156,16 @@ export type CheckConclusion =
   | "action_required"
   | "cancelled";
 
+export type CheckRunInput = {
+  name?: string;
+  status: "queued" | "in_progress" | "completed";
+  conclusion?: CheckConclusion | null;
+  title: string;
+  summary: string;
+  text?: string;
+  detailsUrl?: string;
+};
+
 export type ReviewIssueResult = {
   issueUrl: string;
   number: number;

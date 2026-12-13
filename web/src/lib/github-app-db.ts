@@ -524,17 +524,23 @@ export async function upsertReview(input: {
   headSha: string;
   issueUrls: string[];
   issueDigest: string;
+  contributor?: string;
 }): Promise<GitHubReview> {
   await ensureDb();
   const result = await db().query<ReviewRow>(
     `
       INSERT INTO github_review_requests (
         installation_id, repo_id, repo, pr_number, pr_url, head_sha,
-        issue_urls, issue_digest
+        issue_urls, issue_digest, contributor
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)
       ON CONFLICT (repo_id, pr_number, head_sha, issue_digest)
-      DO UPDATE SET updated_at = now()
+      DO UPDATE SET
+        contributor = CASE
+          WHEN EXCLUDED.contributor <> '' THEN EXCLUDED.contributor
+          ELSE github_review_requests.contributor
+        END,
+        updated_at = now()
       RETURNING *
     `,
     [
@@ -546,6 +552,7 @@ export async function upsertReview(input: {
       input.headSha,
       JSON.stringify(input.issueUrls),
       input.issueDigest,
+      input.contributor?.slice(0, 80) ?? "",
     ],
   );
   return mapReview(result.rows[0]);
@@ -643,6 +650,87 @@ export async function setReviewRunning(
     `,
     [id, checkRunId],
   );
+}
+
+export async function setReviewChainProgress(input: {
+  id: string;
+  chainReviewId?: number | null;
+  filingTx?: string | null;
+  adjudicationTx?: string | null;
+  status?: Extract<ReviewStatus, "queued" | "running">;
+}): Promise<GitHubReview> {
+  await ensureDb();
+  const result = await db().query<ReviewRow>(
+    `
+      UPDATE github_review_requests SET
+        chain_review_id = COALESCE($2, chain_review_id),
+        filing_tx = COALESCE($3, filing_tx),
+        adjudication_tx = COALESCE($4, adjudication_tx),
+        status = COALESCE($5, status),
+        error = NULL,
+        updated_at = now()
+      WHERE id = $1
+      RETURNING *
+    `,
+    [
+      input.id,
+      input.chainReviewId ?? null,
+      input.filingTx ?? null,
+      input.adjudicationTx ?? null,
+      input.status ?? null,
+    ],
+  );
+  return mapReview(result.rows[0]);
+}
+
+export async function resetReviewForRetry(id: string): Promise<GitHubReview> {
+  await ensureDb();
+  const result = await db().query<ReviewRow>(
+    `
+      UPDATE github_review_requests
+      SET status = 'queued', error = NULL, updated_at = now()
+      WHERE id = $1
+      RETURNING *
+    `,
+    [id],
+  );
+  return mapReview(result.rows[0]);
+}
+
+export async function clearReviewAdjudicationTx(id: string): Promise<void> {
+  await ensureDb();
+  await db().query(
+    `
+      UPDATE github_review_requests
+      SET adjudication_tx = NULL, updated_at = now()
+      WHERE id = $1
+    `,
+    [id],
+  );
+}
+
+export async function supersedeReviews(input: {
+  repoId: number;
+  prNumber: number;
+  headSha: string;
+  issueDigest: string;
+  keepId: string;
+}): Promise<GitHubReview[]> {
+  await ensureDb();
+  const result = await db().query<ReviewRow>(
+    `
+      UPDATE github_review_requests
+      SET status = 'superseded', error = NULL, updated_at = now()
+      WHERE repo_id = $1
+        AND pr_number = $2
+        AND id <> $3
+        AND status IN ('queued', 'running')
+        AND (head_sha <> $4 OR issue_digest <> $5)
+      RETURNING *
+    `,
+    [input.repoId, input.prNumber, input.keepId, input.headSha, input.issueDigest],
+  );
+  return result.rows.map(mapReview);
 }
 
 export async function saveReviewResult(input: {
@@ -906,6 +994,13 @@ export async function recordOverride(input: {
           UPDATE github_review_requests
           SET override_actor = CASE WHEN $3 THEN $4 ELSE NULL END,
               override_at = CASE WHEN $3 THEN now() ELSE NULL END,
+              status = CASE
+                WHEN $3 THEN 'overridden'
+                WHEN status = 'overridden' AND passed IS NULL THEN 'queued'
+                WHEN passed IS TRUE THEN 'passed'
+                WHEN passed IS FALSE THEN 'failed'
+                ELSE status
+              END,
               updated_at = now()
           WHERE id = $1
         `,
