@@ -141,5 +141,7 @@ export function installationRepositories(
 export function installationSuspendedAt(
   action: string,
 ): Date | null {
-  return action === "deleted" ? new Date() : null;
+  if (action === "suspend" || action === "deleted") return new Date();
+  if (action === "unsuspend" || action === "created") return null;
+  return null;
 }

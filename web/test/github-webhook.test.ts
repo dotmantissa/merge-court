@@ -106,5 +106,7 @@ test("installation scans include public repositories only", () => {
   });
   assert.deepEqual(repos, [publicRepo]);
   assert.equal(installationSuspendedAt("deleted") instanceof Date, true);
+  assert.equal(installationSuspendedAt("suspend") instanceof Date, true);
+  assert.equal(installationSuspendedAt("unsuspend"), null);
   assert.equal(installationSuspendedAt("created"), null);
 });

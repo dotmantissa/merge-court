@@ -209,7 +209,10 @@ export async function upsertInstallation(input: {
         account_login = EXCLUDED.account_login,
         account_type = EXCLUDED.account_type,
         repository_selection = EXCLUDED.repository_selection,
-        suspended_at = EXCLUDED.suspended_at,
+        suspended_at = CASE
+          WHEN $7 THEN EXCLUDED.suspended_at
+          ELSE github_installations.suspended_at
+        END,
         updated_at = now()
       RETURNING *
     `,
@@ -220,6 +223,7 @@ export async function upsertInstallation(input: {
       input.accountType,
       input.repositorySelection,
       input.suspendedAt ?? null,
+      input.suspendedAt !== undefined,
     ],
   );
   return mapInstallation(result.rows[0]);
