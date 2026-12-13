@@ -657,8 +657,8 @@ export async function saveReviewResult(input: {
   evidence: Record<string, unknown>;
   evidenceDigest: string;
   chainReviewId: number;
-  filingTx: string;
-  adjudicationTx: string;
+  filingTx: string | null;
+  adjudicationTx: string | null;
 }): Promise<GitHubReview> {
   await ensureDb();
   const result = await db().query<ReviewRow>(
