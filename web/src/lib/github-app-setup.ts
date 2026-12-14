@@ -6,11 +6,9 @@ export const GITHUB_APP_PERMISSIONS = {
   pull_requests: "read",
 } as const;
 
-export const GITHUB_APP_EVENTS = [
-  "installation",
-  "installation_repositories",
-  "pull_request",
-] as const;
+// Installation lifecycle events are delivered automatically and cannot be
+// listed in a manifest's default_events.
+export const GITHUB_APP_EVENTS = ["pull_request"] as const;
 
 export type GitHubOwnerType = "personal" | "organization";
 

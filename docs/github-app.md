@@ -44,9 +44,10 @@ The app requests only what it needs:
 - `metadata: read` for repository metadata.
 - `pull_requests: read` to read pull request state and linked issues.
 
-Subscribe to `installation`, `installation_repositories`, and `pull_request`.
-Repository access is limited to public repositories by the application, even if
-the installation includes private repositories.
+Subscribe to `pull_request`. GitHub delivers `installation` and
+`installation_repositories` automatically; those lifecycle events are not valid
+manifest subscriptions. Repository access is limited to public repositories by
+the application, even if the installation includes private repositories.
 
 ## Register the app
 

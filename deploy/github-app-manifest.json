@@ -16,9 +16,5 @@
     "metadata": "read",
     "pull_requests": "read"
   },
-  "default_events": [
-    "installation",
-    "installation_repositories",
-    "pull_request"
-  ]
+  "default_events": ["pull_request"]
 }

@@ -27,7 +27,10 @@ test("builds a public GitHub App manifest for the deployment", () => {
   );
   assert.equal(manifest.public, true);
   assert.deepEqual(manifest.default_permissions, GITHUB_APP_PERMISSIONS);
+  assert.ok(!manifest.default_events.includes("installation"));
+  assert.ok(!manifest.default_events.includes("installation_repositories"));
   assert.deepEqual(manifest.default_events, [...GITHUB_APP_EVENTS]);
+  assert.deepEqual(manifest.default_events, ["pull_request"]);
 });
 
 test("builds safe GitHub installation and app creation links", () => {
