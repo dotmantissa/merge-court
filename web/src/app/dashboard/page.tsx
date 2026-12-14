@@ -1,6 +1,5 @@
 "use client";
 
-import { usePrivy } from "@privy-io/react-auth";
 import {
   ExternalLink,
   FolderGit2,
@@ -17,6 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CaseRow, LoadingRows, PaginationControls } from "@/components/court-ui";
 import { useSignInDialog } from "@/components/sign-in-dialog";
 import { useCourtApi } from "@/lib/client-api";
+import { useClientAuth } from "@/lib/client-auth";
 import { scoreContributor } from "@/lib/scoring";
 import type { CourtCase, GitHubProfile } from "@/lib/types";
 
@@ -38,7 +38,7 @@ function formatNumber(value: number) {
 
 export default function DashboardPage() {
   const api = useCourtApi();
-  const { ready, authenticated } = usePrivy();
+  const { ready, authenticated } = useClientAuth();
   const { openSignIn } = useSignInDialog();
   const [profile, setProfile] = useState<GitHubProfile | null>(null);
   const [cases, setCases] = useState<CourtCase[]>([]);

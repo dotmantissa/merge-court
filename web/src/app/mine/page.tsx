@@ -1,6 +1,5 @@
 "use client";
 
-import { usePrivy } from "@privy-io/react-auth";
 import { ArrowRight, BookOpen, LogIn, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -13,11 +12,12 @@ import {
 } from "@/components/court-ui";
 import { useSignInDialog } from "@/components/sign-in-dialog";
 import { useCourtApi } from "@/lib/client-api";
+import { useClientAuth } from "@/lib/client-auth";
 import type { CourtCase } from "@/lib/types";
 
 export default function MyCasesPage() {
   const api = useCourtApi();
-  const { ready, authenticated, user } = usePrivy();
+  const { ready, authenticated, user } = useClientAuth();
   const { openSignIn } = useSignInDialog();
   const [cases, setCases] = useState<CourtCase[]>([]);
   const [loading, setLoading] = useState(true);

@@ -11,6 +11,8 @@ import {
   useState,
 } from "react";
 
+import { useClientAuth } from "@/lib/client-auth";
+
 type AuthDialogValue = {
   openSignIn: () => void;
 };
@@ -28,6 +30,7 @@ function messageFrom(error: unknown) {
 export function AuthDialogProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+  const { configured, canSignIn, stalled } = useClientAuth();
   const { initOAuth, loading } = useLoginWithOAuth({
     onComplete: () => setOpen(false),
     onError: (loginError) => setError(messageFrom(loginError)),
@@ -79,21 +82,39 @@ export function AuthDialogProvider({ children }: { children: ReactNode }) {
             Use your GitHub account to file cases, track appeals, and keep your
             public contributor profile attached to your casebook.
           </p>
-          <button
-            className="button button-primary button-wide"
-            type="button"
-            disabled={loading}
-            onClick={() => {
-              setError("");
-              void initOAuth({ provider: "github" }).catch((loginError) => {
-                setError(messageFrom(loginError));
-              });
-            }}
-          >
-            <LogIn size={18} />
-            {loading ? "Connecting to GitHub" : "Continue with GitHub"}
-          </button>
-          {error ? <p className="form-error">{error}</p> : null}
+          {canSignIn ? (
+            <>
+              <button
+                className="button button-primary button-wide"
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  setError("");
+                  void initOAuth({ provider: "github" }).catch((loginError) => {
+                    setError(messageFrom(loginError));
+                  });
+                }}
+              >
+                <LogIn size={18} />
+                {loading ? "Connecting to GitHub" : "Continue with GitHub"}
+              </button>
+              {error ? <p className="form-error">{error}</p> : null}
+            </>
+          ) : (
+            <p className="form-error" role="status">
+              {stalled
+                ? "GitHub sign-in is taking longer than expected. Refresh the page to try again."
+                : configured
+                  ? "GitHub sign-in is still starting. Try again in a moment."
+                  : "Sign-in is not configured on this deployment yet. GitHub App setup is still available from Connect GitHub."}
+              {stalled || configured ? null : (
+                <>
+                  {" "}
+                  <a href="/connect">Connect GitHub</a>.
+                </>
+              )}
+            </p>
+          )}
         </section>
       </div>
     </AuthDialogContext.Provider>

@@ -170,16 +170,22 @@ export default function ConnectPage() {
                   Signed in{githubLogin ? ` as ${githubLogin}` : ""}
                 </span>
               </span>
-            ) : (
+            ) : ready ? (
               <button
                 className="button button-dark"
                 type="button"
                 onClick={openSignIn}
-                disabled={!ready}
               >
                 <Github size={18} />
                 Connect GitHub
               </button>
+            ) : (
+              <span className="connect-identity">
+                <span className="connect-identity-icon">
+                  <Github size={17} />
+                </span>
+                <span>GitHub signs you in during App creation</span>
+              </span>
             )}
             {appReady ? (
               <a className="button button-primary" href={status?.installUrl ?? ""}>
@@ -447,8 +453,8 @@ export default function ConnectPage() {
               {starting ? "Opening GitHub" : "Create the App on GitHub"}
             </button>
             <p className="connect-form-note">
-              GitHub will ask you to confirm the App permissions before it is
-              created.
+              GitHub will sign you in and ask you to confirm the App permissions
+              before it is created. No Merge Court sign-in is required.
             </p>
             {setupError ? <p className="form-error">{setupError}</p> : null}
           </div>

@@ -126,10 +126,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="header-actions">
-            <div className="network-pill" title="GenLayer Studio network">
-              <span />
-              Studio
-            </div>
             <ThemeToggle />
             {ready && authenticated ? (
               <button
@@ -161,7 +157,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="button button-dark sign-in-button"
                 type="button"
                 onClick={openSignIn}
-                disabled={!ready}
               >
                 <LogIn size={17} />
                 Sign in

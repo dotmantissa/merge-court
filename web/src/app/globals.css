@@ -218,20 +218,6 @@ a {
   min-width: 0;
 }
 
-.network-pill {
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.network-pill span,
 .live-dot {
   width: 7px;
   height: 7px;
@@ -3135,7 +3121,6 @@ textarea::placeholder {
   }
 
   .brand small,
-  .network-pill,
   .account-email {
     display: none;
   }
