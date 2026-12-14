@@ -365,7 +365,10 @@ export async function enqueueJob(input: {
   return result.rows[0].id;
 }
 
-export async function claimNextJob(leaseSeconds = 300): Promise<ReviewJob | null> {
+export async function claimNextJob(
+  leaseSeconds = 300,
+  kind?: ReviewJob["kind"],
+): Promise<ReviewJob | null> {
   await ensureDb();
   const client = await db().connect();
   try {
@@ -374,15 +377,17 @@ export async function claimNextJob(leaseSeconds = 300): Promise<ReviewJob | null
       `
         SELECT *
         FROM review_jobs
-        WHERE (
-          status = 'pending' AND available_at <= now()
-        ) OR (
-          status = 'leased' AND lease_until < now()
-        )
+        WHERE ((
+            status = 'pending' AND available_at <= now()
+          ) OR (
+            status = 'leased' AND lease_until < now()
+          ))
+          AND ($1::text IS NULL OR kind = $1)
         ORDER BY created_at ASC
         FOR UPDATE SKIP LOCKED
         LIMIT 1
       `,
+      [kind ?? null],
     );
     if (!selected.rows[0]) {
       await client.query("COMMIT");

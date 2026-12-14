@@ -3,7 +3,7 @@ export const GITHUB_APP_PERMISSIONS = {
   contents: "read",
   issues: "write",
   metadata: "read",
-  pull_requests: "read",
+  pull_requests: "write",
 } as const;
 
 // Installation lifecycle events are delivered automatically and cannot be

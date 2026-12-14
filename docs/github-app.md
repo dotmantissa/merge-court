@@ -42,7 +42,8 @@ The app requests only what it needs:
 - `contents: read` to read commits and changed files.
 - `issues: write` to update the sticky issue comment.
 - `metadata: read` for repository metadata.
-- `pull_requests: read` to read pull request state and linked issues.
+- `pull_requests: write` to read pull request state and linked issues, and to
+  publish the sticky pull request comment.
 
 Subscribe to `pull_request`. GitHub delivers `installation` and
 `installation_repositories` automatically; those lifecycle events are not valid
@@ -154,6 +155,21 @@ The worker may need several minutes to complete a GenLayer transaction. The
 Compose service is configured with a 15-minute shutdown grace period so a deploy
 does not abandon an in-flight job. Jobs are leased and resumable, so a hard
 termination is safe but may delay the final check.
+
+### Serverless worker tick
+
+When a long-running worker is not available, the web app exposes
+`GET|POST /api/worker/tick`, protected by `Authorization: Bearer
+$WORKER_TRIGGER_SECRET` (or `CRON_SECRET`). Each request claims and runs one
+queued job. Pass `?kind=review` to drain review jobs before installation scans,
+or `?kind=installation_scan` to run a scan. The endpoint has a 300-second
+function limit. Jobs
+are leased and resumable, so a timeout is safe and the next tick continues the
+work. A hosted worker remains the recommended production deployment.
+
+`GET /api/github/app/permissions` uses the same bearer secret and reports the
+App's installation permissions. Use it after changing App permissions to
+confirm the installation has accepted them.
 
 ## Require the check
 

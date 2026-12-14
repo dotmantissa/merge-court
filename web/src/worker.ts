@@ -4,19 +4,8 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 
 import { db, ensureDb } from "@/lib/db-core";
-import {
-  claimNextJob,
-  completeJob,
-  failJob,
-  markDelivery,
-  retryJob,
-} from "@/lib/github-app-db";
-import { retryDelaySeconds } from "@/lib/review-workflow";
-import {
-  finalizeFailedJob,
-  jobMayRetry,
-  processReviewJob,
-} from "@/lib/review-worker";
+import { claimNextJob } from "@/lib/github-app-db";
+import { runClaimedJob } from "@/lib/review-worker";
 
 loadEnvironment();
 
@@ -99,30 +88,20 @@ async function main() {
       continue;
     }
 
-    try {
-      await processReviewJob(job);
-      await completeJob(job.id);
-      if (job.deliveryId) await markDelivery(job.deliveryId, "completed");
+    const result = await runClaimedJob(job);
+    if (result.status === "completed") {
       processed += 1;
       lastError = null;
       console.log(`Completed ${job.kind} job ${job.id}`);
-    } catch (error) {
-      lastError = errorText(error);
-      console.error(`Review job ${job.id} failed`, error);
-      if (jobMayRetry(job, error)) {
-        const delay = retryDelaySeconds(job.attempts);
-        await retryJob(job.id, lastError, delay);
-        if (job.deliveryId) await markDelivery(job.deliveryId, "retrying", lastError);
-        console.log(
-          `Scheduled ${job.kind} job ${job.id} for retry in ${delay}s`,
-        );
-      } else {
-        await failJob(job.id, lastError);
-        if (job.deliveryId) await markDelivery(job.deliveryId, "failed", lastError);
-        await finalizeFailedJob(job, error).catch((publishError) => {
-          console.error("Could not record terminal review failure", publishError);
-        });
-      }
+    } else if (result.status === "retrying") {
+      lastError = result.error;
+      console.error(`Review job ${job.id} failed: ${result.error}`);
+      console.log(
+        `Scheduled ${job.kind} job ${job.id} for retry in ${result.delaySeconds}s`,
+      );
+    } else {
+      lastError = result.error;
+      console.error(`Review job ${job.id} failed: ${result.error}`);
     }
     if (runOnce) break;
   }

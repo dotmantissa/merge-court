@@ -27,6 +27,7 @@ test("builds a public GitHub App manifest for the deployment", () => {
   );
   assert.equal(manifest.public, true);
   assert.deepEqual(manifest.default_permissions, GITHUB_APP_PERMISSIONS);
+  assert.equal(manifest.default_permissions.pull_requests, "write");
   assert.ok(!manifest.default_events.includes("installation"));
   assert.ok(!manifest.default_events.includes("installation_repositories"));
   assert.deepEqual(manifest.default_events, [...GITHUB_APP_EVENTS]);

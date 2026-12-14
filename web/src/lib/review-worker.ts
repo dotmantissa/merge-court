@@ -15,15 +15,19 @@ import {
 } from "@/lib/github-app";
 import {
   clearReviewAdjudicationTx,
+  completeJob,
   enqueueJob,
   extendJobLease,
+  failJob,
   getInstallation,
   getLatestReviewForPullHead,
   getPullState,
   getReviewById,
+  markDelivery,
   markReviewSkipped,
   recordOverride,
   resetReviewForRetry,
+  retryJob,
   saveReviewResult,
   setPullCheckRun,
   setPullComment,
@@ -59,6 +63,7 @@ import {
   isTransientWorkerError,
   reviewNeedsResumeAfterOverride,
   reviewOutcome,
+  retryDelaySeconds,
   terminalFailureDisposition,
   type ReviewEligibility,
 } from "@/lib/review-workflow";
@@ -93,6 +98,36 @@ export async function processReviewJob(job: ReviewJob): Promise<void> {
     return;
   }
   await runPullRequestReview(job);
+}
+
+export type ClaimedJobResult =
+  | { status: "completed" }
+  | { status: "retrying"; error: string; delaySeconds: number }
+  | { status: "failed"; error: string };
+
+export async function runClaimedJob(job: ReviewJob): Promise<ClaimedJobResult> {
+  try {
+    await processReviewJob(job);
+    await completeJob(job.id);
+    if (job.deliveryId) await markDelivery(job.deliveryId, "completed");
+    return { status: "completed" };
+  } catch (error) {
+    const message = errorMessage(error);
+    if (jobMayRetry(job, error)) {
+      const delaySeconds = retryDelaySeconds(job.attempts);
+      await retryJob(job.id, message, delaySeconds);
+      if (job.deliveryId) {
+        await markDelivery(job.deliveryId, "retrying", message);
+      }
+      return { status: "retrying", error: message, delaySeconds };
+    }
+    await failJob(job.id, message);
+    if (job.deliveryId) await markDelivery(job.deliveryId, "failed", message);
+    await finalizeFailedJob(job, error).catch((publishError) => {
+      console.error("Could not publish the terminal review failure", publishError);
+    });
+    return { status: "failed", error: message };
+  }
 }
 
 export async function finalizeFailedJob(
