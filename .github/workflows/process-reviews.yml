@@ -1,0 +1,48 @@
+name: Process reviews
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-court-worker
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Tick queued jobs
+        env:
+          WORKER_URL: https://mergecourtv2.vercel.app/api/worker/tick
+          WORKER_TRIGGER_SECRET: ${{ secrets.WORKER_TRIGGER_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WORKER_TRIGGER_SECRET:-}" ]; then
+            echo "WORKER_TRIGGER_SECRET is not configured" >&2
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            code=$(curl -sS --max-time 330 -o tick.json -w '%{http_code}' \
+              -H "Authorization: Bearer $WORKER_TRIGGER_SECRET" "$WORKER_URL")
+            cat tick.json
+            echo
+            if [ "$code" = "200" ]; then
+              if jq -e '.idle == true' tick.json >/dev/null; then
+                echo "Queue idle"
+                exit 0
+              fi
+              continue
+            fi
+            if [ "$code" = "502" ] || [ "$code" = "504" ]; then
+              echo "Worker tick timed out; the leased job will resume on the next run"
+              exit 0
+            fi
+            echo "Worker tick returned HTTP $code" >&2
+            exit 1
+          done

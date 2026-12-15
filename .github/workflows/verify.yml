@@ -29,6 +29,7 @@ jobs:
 
   contract:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,3 +39,9 @@ jobs:
       - run: pip install -r requirements.txt
       - run: genvm-lint check contracts/MergeCourt.py
       - run: python -m py_compile contracts/MergeCourt.py tests/direct/test_merge_court.py
+      - name: Cache GenVM runner bundle
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/gltest-direct/genvm-universal-v0.2.16.tar.xz
+          key: genvm-universal-v0.2.16
+      - run: pytest tests/direct -q

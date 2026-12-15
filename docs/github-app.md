@@ -171,6 +171,12 @@ work. A hosted worker remains the recommended production deployment.
 App's installation permissions. Use it after changing App permissions to
 confirm the installation has accepted them.
 
+The repository's `.github/workflows/process-reviews.yml` invokes the tick
+endpoint every five minutes, and can also be started with `workflow_dispatch`.
+Set the repository secret `WORKER_TRIGGER_SECRET` to the same value as the
+Vercel variable. Each run drains up to three queued jobs and exits early when
+the queue is idle.
+
 ## Require the check
 
 After installing the app on a repository:

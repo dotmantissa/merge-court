@@ -143,7 +143,7 @@ npm --prefix web test
 NEXT_PUBLIC_PRIVY_APP_ID=cl00000000000000000000000 npm --prefix web run build
 ```
 
-`.github/workflows/verify.yml` runs the web checks with a format-only Privy ID and runs contract lint and syntax checks with Python 3.12. Contract execution tests additionally require `genlayer-test` to download the pinned GenVM runtime; if that artifact is unavailable, pytest stops during setup before collecting tests.
+`.github/workflows/verify.yml` runs the web checks with a format-only Privy ID and runs contract lint, syntax checks, and the direct contract suite with Python 3.12. The tests pin the compatible GenVM runtime release (`v0.2.16`) and CI caches its runner bundle.
 
 Run the browser layout and interaction checks while the app is running:
 

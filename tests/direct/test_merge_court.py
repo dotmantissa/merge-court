@@ -5,6 +5,7 @@ import pytest
 
 
 CONTRACT = "contracts/MergeCourt.py"
+GENVM_VERSION = "v0.2.16"
 ISSUE_URL = "https://github.com/acme/widgets/issues/41"
 ISSUE_URL_2 = "https://github.com/acme/widgets/issues/42"
 PR_URL = "https://github.com/acme/widgets/pull/57"
@@ -127,8 +128,14 @@ def _github_payloads():
     }
 
 
-def _mock_github(direct_vm):
-    for url, payload in _github_payloads().items():
+def _mock_github(direct_vm, issue_state="open"):
+    payloads = _github_payloads()
+    issue = payloads["https://api.github.com/repos/acme/widgets/issues/41"]
+    payloads["https://api.github.com/repos/acme/widgets/issues/41"] = {
+        **issue,
+        "state": issue_state,
+    }
+    for url, payload in payloads.items():
         direct_vm.mock_web(
             "^" + re.escape(url) + "$",
             {"status": 200, "body": json.dumps(payload)},
@@ -189,7 +196,7 @@ def _check_review(*issues):
 @pytest.fixture()
 def court(direct_vm, direct_deploy, direct_owner):
     direct_vm.sender = direct_owner
-    return direct_deploy(CONTRACT)
+    return direct_deploy(CONTRACT, sdk_version=GENVM_VERSION)
 
 
 def _file(direct_vm, court, sender, ref=REQUEST_REF):
@@ -530,7 +537,7 @@ def test_file_review_is_unique_by_request_and_pr_head(
         direct_vm,
         court,
         direct_owner,
-        ref="g" * 64,
+        ref="a1" * 32,
         head_sha=HEAD_SHA_2,
         issue_urls=(ISSUE_URL_2,),
     )
@@ -627,21 +634,7 @@ def test_adjudicate_review_rejects_stale_heads_and_closed_issues(
         head_sha=HEAD_SHA,
     )
     direct_vm.clear_mocks()
-    _mock_github(direct_vm)
-    direct_vm.mock_web(
-        "^https://api\\.github\\.com/repos/acme/widgets/issues/41$",
-        {
-            "status": 200,
-            "body": json.dumps(
-                {
-                    "node_id": "I_kwDOExample",
-                    "title": "Parser crashes on empty records",
-                    "body": "Closed issue",
-                    "state": "closed",
-                }
-            ),
-        },
-    )
+    _mock_github(direct_vm, issue_state="closed")
     with direct_vm.expect_revert("not open"):
         court.adjudicate_review(2)
     assert court.get_review(2)["status"] == "filed"
