@@ -4,6 +4,18 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      kind:
+        description: Job kind to process
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - review
+          - override
+          - retry
+          - installation_scan
 
 permissions:
   contents: read
@@ -20,6 +32,7 @@ jobs:
       - name: Tick queued jobs
         env:
           WORKER_URL: https://mergecourtv2.vercel.app/api/worker/tick
+          WORKER_KIND: ${{ inputs.kind }}
           WORKER_TRIGGER_SECRET: ${{ secrets.WORKER_TRIGGER_SECRET }}
         run: |
           set -euo pipefail
@@ -27,9 +40,13 @@ jobs:
             echo "WORKER_TRIGGER_SECRET is not configured" >&2
             exit 1
           fi
+          url="$WORKER_URL"
+          if [ -n "${WORKER_KIND:-}" ] && [ "$WORKER_KIND" != "all" ]; then
+            url="$WORKER_URL?kind=$WORKER_KIND"
+          fi
           for attempt in 1 2 3; do
             code=$(curl -sS --max-time 330 -o tick.json -w '%{http_code}' \
-              -H "Authorization: Bearer $WORKER_TRIGGER_SECRET" "$WORKER_URL")
+              -H "Authorization: Bearer $WORKER_TRIGGER_SECRET" "$url")
             cat tick.json
             echo
             if [ "$code" = "200" ]; then
