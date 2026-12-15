@@ -40,26 +40,36 @@ jobs:
             echo "WORKER_TRIGGER_SECRET is not configured" >&2
             exit 1
           fi
-          url="$WORKER_URL"
-          if [ -n "${WORKER_KIND:-}" ] && [ "$WORKER_KIND" != "all" ]; then
-            url="$WORKER_URL?kind=$WORKER_KIND"
-          fi
-          for attempt in 1 2 3; do
-            code=$(curl -sS --max-time 330 -o tick.json -w '%{http_code}' \
-              -H "Authorization: Bearer $WORKER_TRIGGER_SECRET" "$url")
-            cat tick.json
-            echo
-            if [ "$code" = "200" ]; then
-              if jq -e '.idle == true' tick.json >/dev/null; then
-                echo "Queue idle"
-                exit 0
+          tick() {
+            local kind="${1:-}"
+            local url="$WORKER_URL"
+            if [ -n "$kind" ] && [ "$kind" != "all" ]; then
+              url="$WORKER_URL?kind=$kind"
+            fi
+            for attempt in 1 2 3; do
+              code=$(curl -sS --max-time 330 -o tick.json -w '%{http_code}' \
+                -H "Authorization: Bearer $WORKER_TRIGGER_SECRET" "$url")
+              cat tick.json
+              echo
+              if [ "$code" = "200" ]; then
+                if jq -e '.idle == true' tick.json >/dev/null; then
+                  echo "Queue idle for ${kind:-all}"
+                  return 0
+                fi
+                continue
               fi
-              continue
-            fi
-            if [ "$code" = "502" ] || [ "$code" = "504" ]; then
-              echo "Worker tick timed out; the leased job will resume on the next run"
-              exit 0
-            fi
-            echo "Worker tick returned HTTP $code" >&2
-            exit 1
-          done
+              if [ "$code" = "502" ] || [ "$code" = "504" ]; then
+                echo "Worker tick timed out; the leased job will resume on the next run"
+                return 0
+              fi
+              echo "Worker tick returned HTTP $code" >&2
+              return 1
+            done
+          }
+
+          if [ -n "${WORKER_KIND:-}" ] && [ "$WORKER_KIND" != "all" ]; then
+            tick "$WORKER_KIND"
+          else
+            tick review
+            tick all
+          fi

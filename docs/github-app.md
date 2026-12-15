@@ -172,10 +172,12 @@ App's installation permissions. Use it after changing App permissions to
 confirm the installation has accepted them.
 
 The repository's `.github/workflows/process-reviews.yml` invokes the tick
-endpoint every five minutes, and can also be started with `workflow_dispatch`.
-Set the repository secret `WORKER_TRIGGER_SECRET` to the same value as the
-Vercel variable. Each run drains up to three queued jobs and exits early when
-the queue is idle.
+endpoint every five minutes. Scheduled runs drain review jobs first, then
+installation scans. Manual `workflow_dispatch` runs accept an optional `kind`
+input (`all`, `review`, `override`, `retry`, or `installation_scan`) to process
+one queue. Set the repository secret `WORKER_TRIGGER_SECRET` to the same value
+as the Vercel variable. Each tick drains up to three queued jobs and exits early
+when that queue is idle.
 
 ## Require the check
 
